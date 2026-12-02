@@ -2,7 +2,7 @@
   "name": "workflow-trail",
   "displayName": "Workflow Trail for Claude Code",
   "description": "Follow a Claude Code workflow run as a readable trail: phases, agents, every tool call, and results without raw JSON. Unofficial community tool.",
-  "version": "0.6.2",
+  "version": "0.6.3",
   "private": true,
   "publisher": "yazmani",
   "license": "MIT",
