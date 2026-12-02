@@ -1,7 +1,6 @@
 /**
  * Plan limits: what is left of the claude.ai subscription windows (the rolling 5-hour window, the weekly
  * window and any weekly cap scoped to one model), read from the usage Claude Code itself shows in /usage.
- * Pure, so it is tested without VS Code or the network.
  */
 
 export type QuotaKind = 'session' | 'weekly' | 'scoped';
@@ -211,7 +210,7 @@ export function spanText(ms: number): string {
   return hours % 24 ? `${days}d ${hours % 24}h` : `${days}d`;
 }
 
-/** A moment as a person reads it: 07:30 today, or Sun 15:00 further off. */
+/** A moment as a short clock time: 07:30 today, or Sun 15:00 further off. */
 export function clockText(at: number, now: number): string {
   const time = new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
   return at - now < 20 * 3_600_000 ? time : `${new Date(at).toLocaleDateString(undefined, { weekday: 'short' })} ${time}`;

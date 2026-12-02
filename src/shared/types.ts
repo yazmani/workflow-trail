@@ -15,7 +15,6 @@ export interface RunListItem {
   startedAt: number;
   updatedAt: number;
   agents: { total: number; finished: number; failed: number; running: number };
-  /** Everything below is optional so older callers and fixtures keep working. */
   endedAt?: number;
   phaseCounts?: PhaseCount[];
   /** Every agent that took part, retries included, in start order. */
@@ -235,7 +234,6 @@ export type ToWebview =
   | { type: 'empty'; message: string }
   | { type: 'select'; agentId: string | null };
 
-/** The sidebar's view of the world. */
 /** Whether plan limits are read: ask shows an invitation, so nothing is read before someone says yes. */
 export type PlanLimitsMode = 'ask' | 'on' | 'off';
 
@@ -251,6 +249,7 @@ export interface QuotaState {
   history: Record<string, QuotaSample[]>;
 }
 
+/** Everything the sidebar shows, sent whole on each change. */
 export interface SidebarState {
   quota: QuotaState;
   /** When each run was last opened or set aside, so Worth a look drops what has been looked at. */

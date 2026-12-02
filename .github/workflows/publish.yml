@@ -1,16 +1,11 @@
-# Publishes to the VS Code Marketplace when a version tag such as v0.6.3 is pushed.
-# Uses Marketplace Trusted Publishing, so no access token is stored in the repository.
-#
-# The build job installs every dependency but cannot publish. The publish job can publish,
-# but runs no project code and no install scripts: it only uploads the package the build job made.
-# Actions are pinned to commit SHAs; Dependabot keeps them current.
+# Publishes a pushed version tag to the VS Code Marketplace through Trusted Publishing.
+# Only the publish job can request a Marketplace token, and it runs no project code or install scripts.
 name: Publish
 
 on:
   push:
     tags: ['v*']
-  # Runs the build job only, to check a change to this workflow without publishing.
-  workflow_dispatch:
+  workflow_dispatch: # build only
 
 permissions: {}
 

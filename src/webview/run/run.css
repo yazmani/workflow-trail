@@ -160,7 +160,7 @@ button.phase-head:disabled { cursor: default; }
 .square.status-done, .square.status-reused { background: var(--good); opacity: 0.85; }
 .square.status-running { background: var(--run); opacity: 1; animation: pulse 1.6s ease-out infinite; }
 .square.status-failed { background: var(--bad); opacity: 1; }
-/* A slow sweep of light on whatever is still working, the way the Claude app marks live text. */
+/* A slow sweep of light over work still in progress. */
 .shimmer {
   color: transparent;
   background: linear-gradient(90deg, var(--muted) 35%, var(--fg) 50%, var(--muted) 65%) 100% 0 / 300% 100%;

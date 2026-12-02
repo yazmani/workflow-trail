@@ -40,8 +40,6 @@ export function Segmented({ value, options, onChange }: { value: string; options
   );
 }
 
-/* ---------- Live ---------- */
-
 const NOTIFY_NEXT: Record<NotifyMode, NotifyMode> = { all: 'failures', failures: 'off', off: 'all' };
 const NOTIFY_WORDS: Record<NotifyMode, string> = {
   all: 'Notifying when runs finish',

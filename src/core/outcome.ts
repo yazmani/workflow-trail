@@ -3,7 +3,7 @@ import type { AgentStatus, RunStatus, Verdict } from '../shared/types';
 
 /** A run with no final state counts as interrupted once it has been silent this long, even if its session is open. */
 const LIVE_SILENCE_MS = 2 * 60 * 60 * 1000;
-/** Without a session registry entry we can only go by how recently files changed. */
+/** Without a session registry entry, a run counts as live only while its files keep changing. */
 const UNKNOWN_SESSION_SILENCE_MS = 3 * 60 * 1000;
 
 const VERDICT_KEYS = ['ready', 'approved', 'passed', 'pass', 'success', 'ok', 'merged', 'done', 'complete'];
@@ -22,7 +22,7 @@ export function verdictOf(result: unknown): Verdict | undefined {
 
 const OUTCOME_KEYS = ['summary', 'verdict', 'outcome', 'conclusion', 'message', 'built', 'fixed', 'changes', 'result'];
 
-/** One honest line about how an agent ended, taken from its result. */
+/** One line on how an agent ended, taken from its result. */
 export const firstLineOf = (text: string): string => {
   const line = text.trim().split('\n', 1)[0] ?? '';
   return line.length > 140 ? `${line.slice(0, 139)}…` : line;

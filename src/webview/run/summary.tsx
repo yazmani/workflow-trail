@@ -16,7 +16,7 @@ function headline(run: RunView, now: number): string {
       return `Running for ${took}`;
     case 'completed': {
       const idle = run.limit ? longestIdle(run, now) : 0;
-      // Once the run is over, when the limit reset no longer matters: only which limit it was.
+      // After the run ends, only which limit stopped it matters, not when it resets.
       return idle > LIMIT_PAUSE_MS ? `Finished in ${took}, ${duration(idle)} of it waiting out the ${run.limit!.split(' · ')[0]}` : `Finished in ${took}`;
     }
     case 'failed':

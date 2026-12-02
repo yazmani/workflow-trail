@@ -49,7 +49,7 @@ exports.run = async function run() {
   assert.strictEqual(runs[0].status, 'running');
   assert.strictEqual(runs[0].agents.finished, 1);
 
-  // The Runs sidebar is a webview view now; opening it and its search must work in a real host.
+  // Opening the Runs sidebar and its search must work in a real host.
   await vscode.commands.executeCommand('workflowTrail.focusSearch');
   await vscode.commands.executeCommand('workflowTrail.run.copyId', { runId: 'wf_host' });
   assert.strictEqual(await vscode.env.clipboard.readText(), 'wf_host');

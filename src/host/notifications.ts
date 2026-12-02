@@ -7,7 +7,7 @@ const span = (ms: number): string => {
   return minutes % 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m` : `${minutes / 60}h`;
 };
 
-/** Says when a run that was running ends, so nobody has to keep watching. */
+/** Shows a notification for each run that was running and has now ended. */
 export function announceEnded(
   before: ReadonlyMap<string, RunListItem['status']>,
   next: RunListItem[],

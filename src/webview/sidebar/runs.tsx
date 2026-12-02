@@ -31,8 +31,6 @@ function Gantt({ crew, from, to }: { crew: CrewMember[]; from: number; to: numbe
   );
 }
 
-/* ---------- Overview ---------- */
-
 export function AttentionSection({ runs, now, seen, open, onToggle }: { runs: RunListItem[]; now: number; seen: Record<string, number>; open: boolean; onToggle: (id: string) => void }) {
   const items = attention(runs, now, undefined, undefined, seen);
   if (!items.length) return null;
@@ -76,8 +74,6 @@ export function AttentionSection({ runs, now, seen, open, onToggle }: { runs: Ru
     </Section>
   );
 }
-
-/* ---------- Runs ---------- */
 
 export function RunList(props: {
   runs: RunListItem[];
@@ -230,4 +226,3 @@ function RunDetails({ run, now, pinned }: { run: RunListItem; now: number; pinne
   );
 }
 
-/* ---------- Chrome ---------- */

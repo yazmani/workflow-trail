@@ -136,4 +136,3 @@ function ActivityChart({ buckets, range, onPick }: { buckets: Bucket[]; range: R
   );
 }
 
-/* ---------- Attention ---------- */

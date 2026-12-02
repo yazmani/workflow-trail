@@ -27,7 +27,7 @@ Code is grouped by feature, one file per part of the UI or the host.
   - `ui/` is shared by both: formatting, icons, syntax highlighting and fonts.
 - `src/shared/types.ts` holds the messages and views the host and the webviews exchange.
 
-`.local/` is git-ignored. Keep personal scripts there, such as the ones that render the README images from made-up data.
+`.local/` is ignored by git and holds local scripts.
 
 ## Packaging
 
@@ -38,7 +38,7 @@ VS Code's extension page only shows README images served over `https`. The READM
 Bump `version` in `package.json`, commit, then push a matching tag:
 
 ```bash
-git tag v0.6.4 && git push origin v0.6.4
+git tag vX.Y.Z && git push origin vX.Y.Z
 ```
 
 The `Publish` workflow checks the tag matches `package.json`, runs the type check and tests, and publishes to the Marketplace. It uses Marketplace Trusted Publishing, so the repository stores no access token.

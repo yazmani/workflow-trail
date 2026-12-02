@@ -16,7 +16,7 @@ export const FIRST_LINES = 400;
 export const KEEP_CONTEXT = 3;
 
 export const resolve = (path: string, cwd?: string): string => joinPath(cwd, path);
-/** A path as a person would say it: inside the working folder or the agent's worktree, the part after it. */
+/** A path relative to the agent's worktree or working folder, when it is inside one. */
 export const shown = (path: string, cwd?: string): string => {
   const inWorktree = insideWorktree(path);
   return inWorktree !== path ? inWorktree : relativeTo(path, cwd);

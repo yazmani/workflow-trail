@@ -287,7 +287,6 @@ export function parseGrep(text: string): GrepFile[] | undefined {
   return files;
 }
 
-// eslint-disable-next-line no-control-regex
 const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07/g;
 export const stripAnsi = (text: string): string => text.replace(ANSI, '');
 

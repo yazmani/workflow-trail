@@ -4,7 +4,7 @@ import { webviewHtml } from './webviewHtml';
 
 export const SIDEBAR_VIEW = 'workflowTrail.runs';
 
-/** The Runs sidebar: a webview so it can show live work, insights and actions a tree cannot. */
+/** The Runs sidebar view. */
 export class SidebarProvider implements vscode.WebviewViewProvider {
   view: vscode.WebviewView | undefined;
 

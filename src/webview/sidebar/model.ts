@@ -57,7 +57,7 @@ const startOfDay = (at: number): number => {
   return d.getTime();
 };
 
-/** Today, yesterday, this week, this month, earlier: the way people remember when something ran. */
+/** Groups runs by when they happened: today, yesterday, this week, this month, earlier. */
 export function groupByTime(runs: RunListItem[], now: number): Group[] {
   const today = startOfDay(now);
   const buckets: [string, string, number][] = [
@@ -208,9 +208,8 @@ const resetNote = (limit: string, cutAt: number, now: number): string => {
 };
 
 /**
- * The few recent runs that still need something from you, worst first. A run that retried its way past a limit
- * and finished needs nothing, so it is left out, and so is any run you have opened since it ended (seen maps a
- * run to when it was last opened).
+ * Recent runs that still need attention, worst first. Runs that retried past a limit and finished are left
+ * out, as are runs opened since they ended (`seen` maps a run to when it was last opened).
  */
 export function attention(runs: RunListItem[], now: number, within = 7 * DAY, max = 4, seen: Record<string, number> = {}): Attention[] {
   const out: (Attention & { weight: number })[] = [];

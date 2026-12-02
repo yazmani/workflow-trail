@@ -116,7 +116,7 @@ export class RunPanel implements vscode.Disposable {
     } finally {
       this.busy = false;
     }
-    // The person switched runs while this one was loading.
+    // Another run was selected while this one loaded.
     if (this.currentRun && this.currentRun !== runId) void this.pushView();
   }
 

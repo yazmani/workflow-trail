@@ -43,7 +43,7 @@ export function liveCallFromTail(text: string, agentId: string, agent: string, c
   }
   if (open) return { agentId, agent, kind: open.kind, title: open.title, since: open.at || lastAt, thinking: false };
   if (!lastAt) return undefined;
-  // Thinking: the title says what it last did, so the line still tells you where it is.
+  // Thinking: the title names the last call.
   return { agentId, agent, kind: last?.kind ?? 'other', title: last?.title ?? 'Thinking', since: lastAt, thinking: true };
 }
 

@@ -31,7 +31,7 @@ let wrapLines = (() => {
 
 const filePath = (step: StepItem, input: Record<string, unknown>): string | undefined => str(input.file_path) || str(input.notebook_path) || step.path;
 
-/** Each kind of tool gets the view a person would want for it. Anything unknown becomes labelled fields. */
+/** A view for each kind of tool; unknown tools show their input as labelled fields. */
 function StepBody({ step, detail, cwd, openFile }: { step: StepItem; detail: StepDetail; cwd?: string; openFile: OpenFile }) {
   const { input, output, images, isError } = detail;
   if (detail.missing) return <p class="muted output-empty">This step's details are no longer in the transcript.</p>;
