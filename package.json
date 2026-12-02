@@ -1,8 +1,8 @@
 {
   "name": "workflow-trail",
   "displayName": "Workflow Trail for Claude Code",
-  "description": "Follow a Claude Code workflow run as a readable trail: phases, agents, every tool call, and results without raw JSON. Unofficial community tool.",
-  "version": "0.6.3",
+  "description": "See what your Claude Code workflows and subagents are doing: live progress, a timeline of every tool call, diffs, plan usage limits and run reports.",
+  "version": "0.6.4",
   "private": true,
   "publisher": "yazmani",
   "license": "MIT",
@@ -23,15 +23,37 @@
     "vscode": "^1.90.0"
   },
   "categories": [
-    "Visualization",
-    "Other"
+    "AI",
+    "Visualization"
   ],
   "keywords": [
     "claude",
     "claude code",
-    "workflow",
+    "claude-code",
+    "anthropic",
+    "ai",
+    "ai agents",
     "agents",
-    "tool calls"
+    "subagents",
+    "multi-agent",
+    "agentic",
+    "workflow",
+    "workflows",
+    "orchestration",
+    "tool calls",
+    "timeline",
+    "trace",
+    "observability",
+    "monitoring",
+    "debugging",
+    "logs",
+    "transcript",
+    "usage limits",
+    "rate limits",
+    "tokens",
+    "llm",
+    "coding agent",
+    "ai coding"
   ],
   "activationEvents": [
     "onStartupFinished",
