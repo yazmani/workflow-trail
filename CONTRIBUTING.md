@@ -32,3 +32,14 @@ Code is grouped by feature, one file per part of the UI or the host.
 ## Packaging
 
 VS Code's extension page only shows README images served over `https`. The README links its images by relative path, and `vsce` rewrites them to GitHub URLs from `package.json`'s `repository` while packaging. A new image therefore only shows on the extension page once it has been pushed to `main`.
+
+## Releasing
+
+Bump `version` in `package.json`, commit, then push a matching tag:
+
+```bash
+git tag v0.6.4 && git push origin v0.6.4
+```
+
+The `Publish` workflow checks the tag matches `package.json`, runs the type check and tests, and publishes to the Marketplace. It uses Marketplace Trusted Publishing, so the repository stores no access token.
+
