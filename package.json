@@ -1,0 +1,285 @@
+{
+  "name": "workflow-trail",
+  "displayName": "Workflow Trail for Claude Code",
+  "description": "Follow a Claude Code workflow run as a readable trail: phases, agents, every tool call, and results without raw JSON. Unofficial community tool.",
+  "version": "0.6.2",
+  "private": true,
+  "publisher": "yazmani",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/yazmani/workflow-trail"
+  },
+  "bugs": {
+    "url": "https://github.com/yazmani/workflow-trail/issues"
+  },
+  "homepage": "https://github.com/yazmani/workflow-trail#readme",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#1B1530",
+    "theme": "dark"
+  },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Visualization",
+    "Other"
+  ],
+  "keywords": [
+    "claude",
+    "claude code",
+    "workflow",
+    "agents",
+    "tool calls"
+  ],
+  "activationEvents": [
+    "onStartupFinished",
+    "onWebviewPanel:workflowTrail.run",
+    "onView:workflowTrail.runs"
+  ],
+  "main": "./dist/extension.js",
+  "extensionKind": [
+    "ui",
+    "workspace"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "workflowTrail",
+          "title": "Workflow Trail",
+          "icon": "media/trail.svg"
+        }
+      ]
+    },
+    "views": {
+      "workflowTrail": [
+        {
+          "type": "webview",
+          "id": "workflowTrail.runs",
+          "name": "Runs"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "workflowTrail.openLatest",
+        "title": "Open Latest Run",
+        "category": "Workflow Trail",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "workflowTrail.pickRun",
+        "title": "Open Run…",
+        "category": "Workflow Trail",
+        "icon": "$(list-selection)"
+      },
+      {
+        "command": "workflowTrail.refresh",
+        "title": "Refresh Runs",
+        "category": "Workflow Trail",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "workflowTrail.checkLimits",
+        "title": "Check Plan Limits Now",
+        "category": "Workflow Trail",
+        "icon": "$(dashboard)"
+      },
+      {
+        "command": "workflowTrail.focusSearch",
+        "title": "Search Runs",
+        "category": "Workflow Trail",
+        "icon": "$(search)"
+      },
+      {
+        "command": "workflowTrail.run.open",
+        "title": "Open Run",
+        "category": "Workflow Trail"
+      },
+      {
+        "command": "workflowTrail.run.pin",
+        "title": "Pin Run",
+        "category": "Workflow Trail"
+      },
+      {
+        "command": "workflowTrail.run.unpin",
+        "title": "Unpin Run",
+        "category": "Workflow Trail"
+      },
+      {
+        "command": "workflowTrail.run.copyReport",
+        "title": "Copy Report as Markdown",
+        "category": "Workflow Trail"
+      },
+      {
+        "command": "workflowTrail.run.copyId",
+        "title": "Copy Run ID",
+        "category": "Workflow Trail"
+      },
+      {
+        "command": "workflowTrail.run.reveal",
+        "title": "Reveal Run Files",
+        "category": "Workflow Trail"
+      },
+      {
+        "command": "workflowTrail.run.openScript",
+        "title": "Open Workflow Script",
+        "category": "Workflow Trail"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "workflowTrail.focusSearch",
+          "when": "view == workflowTrail.runs",
+          "group": "navigation@0"
+        },
+        {
+          "command": "workflowTrail.openLatest",
+          "when": "view == workflowTrail.runs",
+          "group": "navigation@1"
+        },
+        {
+          "command": "workflowTrail.refresh",
+          "when": "view == workflowTrail.runs",
+          "group": "navigation@2"
+        }
+      ],
+      "webview/context": [
+        {
+          "command": "workflowTrail.run.open",
+          "when": "webviewId == 'workflowTrail.runs' && webviewSection == 'run'",
+          "group": "1_open@1"
+        },
+        {
+          "command": "workflowTrail.run.openScript",
+          "when": "webviewId == 'workflowTrail.runs' && webviewSection == 'run' && hasScript",
+          "group": "1_open@2"
+        },
+        {
+          "command": "workflowTrail.run.pin",
+          "when": "webviewId == 'workflowTrail.runs' && webviewSection == 'run' && !pinned",
+          "group": "2_pin@1"
+        },
+        {
+          "command": "workflowTrail.run.unpin",
+          "when": "webviewId == 'workflowTrail.runs' && webviewSection == 'run' && pinned",
+          "group": "2_pin@1"
+        },
+        {
+          "command": "workflowTrail.run.copyReport",
+          "when": "webviewId == 'workflowTrail.runs' && webviewSection == 'run'",
+          "group": "3_copy@1"
+        },
+        {
+          "command": "workflowTrail.run.copyId",
+          "when": "webviewId == 'workflowTrail.runs' && webviewSection == 'run'",
+          "group": "3_copy@2"
+        },
+        {
+          "command": "workflowTrail.run.reveal",
+          "when": "webviewId == 'workflowTrail.runs' && webviewSection == 'run'",
+          "group": "4_files@1"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "workflowTrail.run.open",
+          "when": "false"
+        },
+        {
+          "command": "workflowTrail.run.pin",
+          "when": "false"
+        },
+        {
+          "command": "workflowTrail.run.unpin",
+          "when": "false"
+        },
+        {
+          "command": "workflowTrail.run.copyReport",
+          "when": "false"
+        },
+        {
+          "command": "workflowTrail.run.copyId",
+          "when": "false"
+        },
+        {
+          "command": "workflowTrail.run.reveal",
+          "when": "false"
+        },
+        {
+          "command": "workflowTrail.run.openScript",
+          "when": "false"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Workflow Trail",
+      "properties": {
+        "workflowTrail.claudeDir": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Claude Code's data folder. Leave empty to use `~/.claude`."
+        },
+        "workflowTrail.notify": {
+          "type": "string",
+          "enum": [
+            "all",
+            "failures",
+            "off"
+          ],
+          "enumDescriptions": [
+            "Say when any run you watched ends.",
+            "Only say when a run fails, stops or loses agents.",
+            "Never notify."
+          ],
+          "default": "all",
+          "markdownDescription": "When to show a notification as a running workflow ends."
+        },
+        "workflowTrail.planLimits": {
+          "type": "string",
+          "enum": [
+            "ask",
+            "on",
+            "off"
+          ],
+          "enumDescriptions": [
+            "Offer to show plan limits in the sidebar; read nothing until you turn them on.",
+            "Show what is left of your 5-hour and weekly limits, and whether a running workflow will hit one.",
+            "Never read plan limits."
+          ],
+          "default": "ask",
+          "markdownDescription": "Show what is left of your Claude plan limits (Pro, Max). When on, Workflow Trail uses the sign-in Claude Code already has (the macOS Keychain item `Claude Code-credentials`, or `.credentials.json` in your Claude folder) to ask Anthropic for the same usage Claude Code shows in `/usage`, every few minutes. The sign-in is read fresh each time and never stored, logged or sent anywhere else."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:host": "node build.mjs && node test/e2e/run.mjs",
+    "package": "vsce package --no-dependencies",
+    "vscode:prepublish": "node build.mjs"
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "^5.3.0",
+    "@fontsource/ibm-plex-mono": "^5.3.0",
+    "@types/node": "^26.6.6",
+    "@types/vscode": "~1.90.0",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^4.1.0",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.64.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.5"
+  },
+  "dependencies": {
+    "highlight.js": "^11.12.0",
+    "lowlight": "^3.3.0",
+    "preact": "^11.1.1"
+  }
+}

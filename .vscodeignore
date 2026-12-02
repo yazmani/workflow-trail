@@ -1,0 +1,9 @@
+**
+!dist/**
+!media/icon.png
+!media/trail.svg
+!media/trail-light.svg
+!README.md
+!LICENSE
+!package.json
+media/icon.svg
