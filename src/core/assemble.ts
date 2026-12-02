@@ -157,7 +157,7 @@ const TOP_FILES = 8;
 
 /** Failures that differ only in numbers, quotes or paths are the same failure. */
 const failureKey = (message: string): string =>
-  message.toLowerCase().replace(/(['"`]).*?\1/g, '…').replace(/\/[^\s:]+/g, '/…').replace(/\d+/g, '#').slice(0, 120);
+  message.toLowerCase().replace(/(['"`]).*?\1/g, '…').replace(/[A-Za-z]:\\[^\s:]+|\/[^\s:]+/g, '/…').replace(/\d+/g, '#').slice(0, 120);
 
 /** Where a run's time and trouble went, from every agent's calls. */
 export function insightsOf(agents: AgentSummary[], open: OpenRun, now = Date.now()): Insights {

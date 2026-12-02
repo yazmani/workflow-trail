@@ -1,4 +1,5 @@
 /** Code and command views for a call: highlighted, wrapped on request, long ones clipped. */
+import { insideWorktree, joinPath, relativeTo } from '../../../shared/paths';
 import { type ComponentChildren, createContext } from 'preact';
 import { useContext, useMemo, useState } from 'preact/hooks';
 import { breakCommand } from '../../../core/tools';
@@ -14,17 +15,11 @@ export const FIRST_LINES = 400;
 /** Unchanged lines inside an edit beyond this are folded, keeping a few around each change. */
 export const KEEP_CONTEXT = 3;
 
-export const resolve = (path: string, cwd?: string): string => (path.startsWith('/') || !cwd ? path : `${cwd.replace(/\/$/, '')}/${path}`);
+export const resolve = (path: string, cwd?: string): string => joinPath(cwd, path);
 /** A path as a person would say it: inside the working folder or the agent's worktree, the part after it. */
 export const shown = (path: string, cwd?: string): string => {
-  const inWorktree = path.replace(/^.*\/\.claude\/worktrees\/[^/]+\//, '');
-  if (inWorktree !== path) return inWorktree;
-  const root = cwd?.replace(/\/$/, '');
-  return root && path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path;
-};
-export const splitPath = (path: string): [string, string] => {
-  const at = path.lastIndexOf('/');
-  return at < 0 ? ['', path] : [path.slice(0, at + 1), path.slice(at + 1)];
+  const inWorktree = insideWorktree(path);
+  return inWorktree !== path ? inWorktree : relativeTo(path, cwd);
 };
 
 export function Tokens({ tokens, mark }: { tokens: Token[]; mark?: { range: [number, number]; cls: string } }) {

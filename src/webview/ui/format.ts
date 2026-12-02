@@ -1,3 +1,4 @@
+import { isAbsolutePath, joinPath, shortenPaths } from '../../shared/paths';
 export function duration(ms: number): string {
   const seconds = Math.max(0, Math.round(ms / 1000));
   if (seconds < 60) return `${seconds}s`;
@@ -164,12 +165,12 @@ export function axisTicks(from: number, to: number, widthPx: number, minGapPx = 
 
 /** Long absolute paths cut to their last folder or file, so the words around them stay readable. */
 export function shortPaths(text: string): string {
-  return text.replace(/(?<![\w.])\/(?:[\w@.+-]+\/){2,}([\w@.+-]+)/g, '…/$1');
+  return shortenPaths(text);
 }
 
 export type OutputPart = string | { text: string; path: string; line?: number };
 
-const FILE_PATH = /(?<![\w:/.@-])((?:\.{1,2}\/|\/)?[\w@+-][\w@.+-]*(?:\/[\w@.+-]+)*\/[\w@+-][\w@+.-]*\.[A-Za-z]\w{0,7})(?::(\d+)(?::\d+)?)?(?![\w/])/g;
+const FILE_PATH = /(?<![\w:/.@-])((?:\.{1,2}\/|\/)?[\w@+-][\w@.+-]*(?:\/[\w@.+-]+)*\/[\w@+-][\w@+.-]*\.[A-Za-z]\w{0,7}|[A-Za-z]:\\(?:[\w@.+-]+\\)*[\w@+-][\w@+.-]*\.[A-Za-z]\w{0,7})(?::(\d+)(?::\d+)?)?(?![\w/\\])/g;
 const MAX_LINKED_OUTPUT = 100_000;
 
 /** Splits tool output around anything shaped like a file path, resolved against the agent's folder. */
@@ -179,12 +180,12 @@ export function linkPaths(text: string, cwd?: string): OutputPart[] {
   let last = 0;
   for (const match of text.matchAll(FILE_PATH)) {
     const raw = match[1]!;
-    if (!raw.startsWith('/') && !cwd) continue;
+    if (!isAbsolutePath(raw) && !cwd) continue;
     const at = match.index;
     if (at > last) parts.push(text.slice(last, at));
     parts.push({
       text: match[0],
-      path: raw.startsWith('/') ? raw : `${cwd}/${raw.replace(/^\.\//, '')}`,
+      path: joinPath(cwd, raw),
       line: match[2] ? Number(match[2]) : undefined,
     });
     last = at + match[0].length;

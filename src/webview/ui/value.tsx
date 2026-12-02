@@ -1,3 +1,4 @@
+import { isAbsolutePath } from '../../shared/paths';
 import { useState } from 'preact/hooks';
 import { humanKey } from './format';
 import { inline, Markdown } from './markdown';
@@ -38,7 +39,7 @@ function Entry({ value, open, index }: { value: Record<string, unknown>; open: b
   // A few short facts on the closed row, so a list of results can be scanned without opening each one.
   const preview = Object.values(rest)
     .flatMap((v) => (isRecord(v) ? Object.values(v) : [v]))
-    .filter((v): v is string | number => (typeof v === 'string' && v.length > 0 && v.length <= PREVIEW_MAX && !v.includes('\n') && !v.startsWith('/')) || typeof v === 'number')
+    .filter((v): v is string | number => (typeof v === 'string' && v.length > 0 && v.length <= PREVIEW_MAX && !v.includes('\n') && !isAbsolutePath(v)) || typeof v === 'number')
     .slice(0, PREVIEW_FACTS);
   return (
     <details class="entry" open={open}>

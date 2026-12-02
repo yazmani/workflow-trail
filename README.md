@@ -48,7 +48,7 @@ Turn on **plan limits** to see how much of your 5-hour and weekly limits you hav
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `workflowTrail.claudeDir` | `~/.claude` | Where Claude Code keeps its data. |
+| `workflowTrail.claudeDir` | `CLAUDE_CONFIG_DIR`, or `~/.claude` | Where Claude Code keeps its data. |
 | `workflowTrail.notify` | `all` | Get a notification when any watched run ends (`all`), only when one goes wrong (`failures`), or never (`off`). |
 | `workflowTrail.planLimits` | `ask` | Show plan limits (`on`), offer to turn them on (`ask`), or never read them (`off`). |
 

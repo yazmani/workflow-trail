@@ -1,4 +1,5 @@
 /** The run summary shown when no agent is selected: headline, stats and where time and trouble went. */
+import { splitPath } from '../../shared/paths';
 import { sentenceFromTally } from '../../core/tools';
 import { type AgentSummary, type CallRef, KINDS, type PhaseView, type RunView } from '../../shared/types';
 import { clock, clusterMessages, duration, preciseDuration, shortPaths, tokens } from '../ui/format';
@@ -206,8 +207,8 @@ export function RunPanel({ run, now, onCall, openFile }: {
               <button class="insight-row" onClick={() => openFile(file.path)} title={`${file.path}\n${file.agents.join(', ')}`}>
                 <KindIcon kind="edit" />
                 <span class="insight-main mono file-name">
-                  {file.name.includes('/') && <span class="file-dir">{file.name.slice(0, file.name.lastIndexOf('/') + 1)}</span>}
-                  <span class="file-base">{file.name.slice(file.name.lastIndexOf('/') + 1)}</span>
+                  {splitPath(file.name)[0] && <span class="file-dir">{splitPath(file.name)[0]}</span>}
+                  <span class="file-base">{splitPath(file.name)[1]}</span>
                 </span>
                 <span class="insight-meta">{file.agents.length === 1 ? file.agents[0] : `${file.agents.length} agents`}</span>
                 <span class="num insight-figure">{file.edits}</span>

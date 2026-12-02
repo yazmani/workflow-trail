@@ -6,7 +6,8 @@ import type { NotifyMode, PlanLimitsMode } from '../shared/types';
 /** The extension's settings, read fresh each time so changes apply without a reload. */
 const config = (): vscode.WorkspaceConfiguration => vscode.workspace.getConfiguration('workflowTrail');
 
-export const claudeDir = (): string => config().get<string>('claudeDir')?.trim() || path.join(os.homedir(), '.claude');
+export const claudeDir = (): string =>
+  config().get<string>('claudeDir')?.trim() || process.env.CLAUDE_CONFIG_DIR?.trim() || path.join(os.homedir(), '.claude');
 export const notifyMode = (): NotifyMode => config().get<NotifyMode>('notify', 'all');
 export const planLimitsMode = (): PlanLimitsMode => config().get<PlanLimitsMode>('planLimits', 'ask');
 

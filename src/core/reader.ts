@@ -1,6 +1,7 @@
 /** Finds workflow runs in the Claude folder and reads them, caching what has not changed since the last look. */
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
+import { baseName, outsideWorktree } from '../shared/paths';
 import type { AgentTrace, CrewMember, LiveCall, PhaseCount, RunListItem, RunStatus, RunView, StepDetail } from '../shared/types';
 import { assembleRun } from './assemble';
 import { birthTime, fileTimes, listDir, mtime, parseLines, readJson, readTail } from './files';
@@ -172,8 +173,8 @@ export class Reader {
       try {
         const buffer = Buffer.alloc(256 * 1024);
         const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
-        const cwd = /"cwd":"([^"]+)"/.exec(buffer.toString('utf8', 0, bytesRead))?.[1];
-        if (cwd) name = path.basename(cwd.replace(/\/\.claude\/worktrees\/.*$/, ''));
+        const raw = /"cwd":("(?:[^"\\]|\\.)+")/.exec(buffer.toString('utf8', 0, bytesRead))?.[1];
+        if (raw) name = baseName(outsideWorktree(JSON.parse(raw) as string));
       } finally {
         await handle.close();
       }

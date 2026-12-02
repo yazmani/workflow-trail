@@ -1,3 +1,4 @@
+import { baseName } from '../../shared/paths';
 import { createLowlight } from 'lowlight';
 import type { CommandReads, FileRead } from '../../core/tools';
 import bash from 'highlight.js/lib/languages/bash';
@@ -44,7 +45,7 @@ const BY_FENCE: Record<string, string> = { sh: 'bash', shell: 'bash', zsh: 'bash
 /** The grammar for a file, from its name; undefined when there is none worth using. */
 export function langFor(path: string | undefined): string | undefined {
   if (!path) return undefined;
-  const name = path.split('/').pop()!.toLowerCase();
+  const name = baseName(path).toLowerCase();
   if (BY_NAME[name]) return BY_NAME[name];
   if (name.startsWith('dockerfile')) return 'dockerfile';
   if (name.startsWith('.env')) return 'bash';

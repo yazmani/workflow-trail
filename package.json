@@ -221,7 +221,7 @@
         "workflowTrail.claudeDir": {
           "type": "string",
           "default": "",
-          "markdownDescription": "Claude Code's data folder. Leave empty to use `~/.claude`."
+          "markdownDescription": "Claude Code's data folder. Leave empty to use `CLAUDE_CONFIG_DIR` when it is set, otherwise `~/.claude`."
         },
         "workflowTrail.notify": {
           "type": "string",

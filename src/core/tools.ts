@@ -1,3 +1,4 @@
+import { baseName, joinPath, relativeTo, shortenPaths } from '../shared/paths';
 import type { Kind } from '../shared/types';
 
 export interface StepDescription {
@@ -12,9 +13,6 @@ const firstLine = (s: string, max = 200): string => {
   const line = s.trim().split('\n', 1)[0] ?? '';
   return line.length > max ? `${line.slice(0, max - 1)}…` : line;
 };
-const baseName = (p: string): string => p.split('/').filter(Boolean).pop() ?? p;
-const relativeTo = (p: string, cwd?: string): string =>
-  cwd && p.startsWith(`${cwd}/`) ? p.slice(cwd.length + 1) : p;
 const humanize = (s: string): string => {
   const spaced = s.replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim().toLowerCase();
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
@@ -100,7 +98,7 @@ function describeCommand(text: string): string {
   if (/^python3?$/.test(name) && (args[0] === '-' || args[0] === '-c' || text.includes('<<'))) return 'Run a Python script';
   if (name === 'node' && (args[0] === '-e' || args[0] === '-' || text.includes('<<'))) return 'Run a Node script';
   if (name === 'ls' && operands.length) return `List ${files(operands)}`;
-  return firstLine(text.replace(/(^|\s)\/(?:[\w@.+-]+\/){2,}([\w@.+-]+)/g, '$1…/$2'), 120);
+  return firstLine(shortenPaths(text, true), 120);
 }
 
 /** A file a shell command printed: where it starts and how many lines, when the command says. */
@@ -123,8 +121,6 @@ export interface CommandReads {
 }
 
 const REDIRECT = /(^|\s)\d*(>>?|<)&?\s*\S+/g;
-const joinPath = (dir: string | undefined, p: string): string =>
-  p.startsWith('/') || p.startsWith('~') || !dir ? p : `${dir.replace(/\/$/, '')}/${p.replace(/^\.\//, '')}`;
 
 function readStep(text: string, dir: string | undefined): FileRead[] | undefined {
   if (/<</.test(text)) return undefined;

@@ -2,7 +2,8 @@
 import { useContext, useMemo, useState } from 'preact/hooks';
 import { type DiffFile, type DiffRow, highlightLines, langFor, parseNumbered, type Token, wordChange } from '../../ui/code';
 import { diffLines } from '../../ui/format';
-import { KEEP_CONTEXT, type OpenFile, resolve, shown, splitPath, Tokens, WrapContext } from './code';
+import { splitPath } from '../../../shared/paths';
+import { KEEP_CONTEXT, type OpenFile, resolve, shown, Tokens, WrapContext } from './code';
 
 interface ShownRow extends DiffRow {
   tokens: Token[];
