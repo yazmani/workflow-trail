@@ -1,25 +1,35 @@
 # Publishes to the VS Code Marketplace when a version tag such as v0.6.3 is pushed.
 # Uses Marketplace Trusted Publishing, so no access token is stored in the repository.
+#
+# The build job installs every dependency but cannot publish. The publish job can publish,
+# but runs no project code and no install scripts: it only uploads the package the build job made.
+# Actions are pinned to commit SHAs; Dependabot keeps them current.
 name: Publish
 
 on:
   push:
     tags: ['v*']
+  # Runs the build job only, to check a change to this workflow without publishing.
+  workflow_dispatch:
+
+permissions: {}
 
 jobs:
-  publish:
+  build:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      id-token: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - name: Check the tag matches package.json
+        if: github.event_name == 'push'
         run: |
           version="$(node -p "require('./package.json').version")"
           if [ "v$version" != "$GITHUB_REF_NAME" ]; then
@@ -28,4 +38,26 @@ jobs:
           fi
       - run: npm run typecheck
       - run: npm test
-      - run: npx vsce publish --oidc --no-dependencies
+      - run: npx vsce package --no-dependencies --out workflow-trail.vsix
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vsix
+          path: workflow-trail.vsix
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vsix
+      - run: npx --yes @vscode/vsce@4.1.0 publish --oidc --packagePath workflow-trail.vsix
+        env:
+          npm_config_ignore_scripts: 'true'
