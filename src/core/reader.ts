@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { baseName, outsideWorktree } from '../shared/paths';
 import type { AgentTrace, CrewMember, LiveCall, PhaseCount, RunListItem, RunStatus, RunView, StepDetail } from '../shared/types';
 import { assembleRun } from './assemble';
-import { birthTime, fileTimes, listDir, mtime, parseLines, readJson, readTail } from './files';
+import { birthTime, fileTimes, listDir, mtime, readJson, readTail } from './files';
 import { type Launch, launchesIn } from './launches';
 import { limitFrom, liveCallFromTail } from './live';
 import { agentStatus, firstLineOf, outcomeLine, RESUME_GRACE_MS, runStatusOf } from './outcome';
@@ -26,6 +26,19 @@ const LAUNCH_OVERLAP_BYTES = 64 * 1024;
 /** What the sidebar shows about a run beyond its status, kept until its files change. */
 type Extras = Pick<RunListItem, 'endedAt' | 'phaseCounts' | 'crew' | 'toolCalls' | 'tokens' | 'agentMs' | 'model' | 'error' | 'limit' | 'retries'>;
 
+/** What a built view was made from, and the revision it was built at, so an unchanged view is never rebuilt. */
+interface ViewMark {
+  rev: number;
+  /** How far the journal had been read when the view was built. */
+  journalOffset: number;
+  stateStamp: number;
+  status: RunStatus;
+  run: RunView;
+}
+
+/** How many views are kept: one per open panel plus a little slack. */
+const MAX_VIEWS = 6;
+
 export class Reader {
   private readonly projectsDir: string;
   private readonly sessionsDir: string;
@@ -35,6 +48,9 @@ export class Reader {
   private projectNames = new Map<string, string>();
   private open = new Map<string, OpenRun>();
   private extrasCache = new Map<string, { key: string; extras: Extras }>();
+  /** Per journal file: how far it has been read and the entries parsed so far. Journals are append-only. */
+  private journals = new Map<string, { inode: number; offset: number; entries: JournalEntry[] }>();
+  private views = new Map<string, ViewMark>();
   /** Per session transcript: how far it has been read for launch records, and what was found. */
   private launchScans = new Map<string, { size: number; launches: Map<string, Launch> }>();
 
@@ -103,13 +119,53 @@ export class Reader {
     return (await mtime(path.join(location.dir, 'journal.jsonl'))) > (await mtime(location.stateFile)) + RESUME_GRACE_MS;
   }
 
+  /** The journal parsed so far, reading only what was appended since the last look. */
   private async readJournal(location: RunLocation): Promise<JournalEntry[]> {
     if (!location.dir) return [];
+    const file = path.join(location.dir, 'journal.jsonl');
+    let stat: Awaited<ReturnType<typeof fs.stat>>;
     try {
-      return parseLines<JournalEntry>(await fs.readFile(path.join(location.dir, 'journal.jsonl'), 'utf8'));
+      stat = await fs.stat(file);
     } catch {
       return [];
     }
+    const cached = this.journals.get(file);
+    // A new file, or one that shrank, is read from the start.
+    const fresh = !cached || cached.inode !== stat.ino || cached.offset > stat.size;
+    const from = fresh ? 0 : cached.offset;
+    const entries = fresh ? [] : cached.entries;
+    try {
+      const handle = await fs.open(file, 'r');
+      try {
+        const buffer = Buffer.alloc(stat.size - from);
+        await handle.read(buffer, 0, buffer.length, from);
+        let start = 0;
+        for (;;) {
+          const newline = buffer.indexOf(10, start);
+          if (newline < 0) break;
+          const line = buffer.subarray(start, newline).toString('utf8');
+          if (line.trim()) {
+            try {
+              entries.push(JSON.parse(line) as JournalEntry);
+            } catch {
+              // A line still being written; it is complete on the next read.
+            }
+          }
+          start = newline + 1;
+        }
+        // Only up to the last whole line, so a half-written line is read again in full.
+        this.journals.set(file, { inode: stat.ino, offset: from + start, entries });
+      } finally {
+        await handle.close();
+      }
+    } catch {
+      if (fresh) this.journals.set(file, { inode: stat.ino, offset: 0, entries: [] });
+    }
+    return entries;
+  }
+
+  private journalOffset(file: string | undefined): number {
+    return file === undefined ? -1 : this.journals.get(file)?.offset ?? -1;
   }
 
   /**
@@ -388,7 +444,8 @@ export class Reader {
     return run;
   }
 
-  /** Builds the run view, reading only what was appended since the last call, and reports progress on a first scan. */
+  /** Builds the run view, reading only what was appended since the last call, and reports progress on a first scan.
+   * A view whose inputs have not moved is handed back as it was, with the same revision, so a live panel can skip re-sending it. */
   async view(id: string, onProgress?: (run: RunView) => void): Promise<RunView | undefined> {
     if (!this.locations.has(id)) await this.discover();
     const location = this.locations.get(id);
@@ -399,6 +456,8 @@ export class Reader {
     const journal = await this.readJournal(location);
     const script = await this.scriptFor(location);
     const open = this.openRun(id);
+    const journalFile = location.dir ? path.join(location.dir, 'journal.jsonl') : undefined;
+    const mark = this.views.get(id);
 
     const agentIds = new Set<string>();
     for (const entry of journal) if (entry.type === 'started' && entry.agentId) agentIds.add(entry.agentId);
@@ -421,16 +480,33 @@ export class Reader {
 
     const resumed = await this.resumed(location, state);
     const assemble = (scanning: boolean): RunView => assembleRun(item, state, journal, script, open, scanning, resumed);
+    // Progress matters while a first scan is still folding transcripts in, not on a tick where nothing moved.
     let lastEmit = Date.now();
-    onProgress?.(assemble(true));
+    if (!mark) onProgress?.(assemble(true));
+    let pulled = false;
     for (const follower of open.followers.values()) {
-      await follower.pull();
-      if (onProgress && Date.now() - lastEmit > 400) {
+      if (await follower.pull()) pulled = true;
+      if (onProgress && pulled && Date.now() - lastEmit > 400) {
         lastEmit = Date.now();
         onProgress(assemble(true));
       }
     }
-    return assemble(false);
+
+    const stateStamp = location.stateFile ? await mtime(location.stateFile) : 0;
+    const journalOffset = this.journalOffset(journalFile);
+    const moved = !mark || pulled || mark.journalOffset !== journalOffset || mark.stateStamp !== stateStamp || mark.status !== item.status;
+    if (!moved && mark) return mark.run;
+
+    const rev = (mark?.rev ?? 0) + 1;
+    const run = assemble(false);
+    run.rev = rev;
+    this.views.set(id, { rev, journalOffset, stateStamp, status: item.status, run });
+    if (this.views.size > MAX_VIEWS) {
+      // Entries leave in insertion order, so the least recently rebuilt run goes first.
+      const oldest = [...this.views.keys()].find((key) => key !== id);
+      if (oldest) this.views.delete(oldest);
+    }
+    return run;
   }
 
   async trace(runId: string, agentId: string): Promise<AgentTrace | undefined> {

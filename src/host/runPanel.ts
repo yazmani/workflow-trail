@@ -24,6 +24,9 @@ export class RunPanel implements vscode.Disposable {
   private currentAgent: string | null = null;
   /** An agent to select once the run it belongs to has loaded. */
   private pendingAgent: string | null = null;
+  /** The view and trace last sent to the panel, so a tick where nothing moved sends nothing. */
+  private shownView: { runId: string; rev: number } | undefined;
+  private shownTrace: { runId: string; agentId: string; version: number } | undefined;
   private tick: NodeJS.Timeout | undefined;
   private busy = false;
   /** The run whose view last reached the panel. */
@@ -49,17 +52,25 @@ export class RunPanel implements vscode.Disposable {
       this.currentRun = runId;
       this.panel.reveal();
       this.host.changed();
-      if (changed || agentId) await this.pushView();
+      if (changed || agentId) {
+        this.shownView = undefined;
+        this.shownTrace = undefined;
+        await this.pushView(true);
+      }
       return;
     }
     this.currentRun = runId;
     this.host.changed();
+    this.shownView = undefined;
+    this.shownTrace = undefined;
     this.adopt(vscode.window.createWebviewPanel(RUN_VIEW, 'Workflow Trail', vscode.ViewColumn.Active, { enableScripts: true }));
   }
 
   /** Takes over a panel VS Code restored from the last session. */
   restore(restored: vscode.WebviewPanel, runId: string | undefined): void {
     this.currentRun = runId;
+    this.shownView = undefined;
+    this.shownTrace = undefined;
     this.adopt(restored);
   }
 
@@ -91,13 +102,15 @@ export class RunPanel implements vscode.Disposable {
     void this.panel?.webview.postMessage(message);
   }
 
-  private async pushView(): Promise<void> {
+  private async pushView(force = false): Promise<void> {
     if (!this.panel || !this.currentRun || this.busy) return;
     this.busy = true;
     const runId = this.currentRun;
     try {
       const send = (run: RunView): void => {
         if (runId !== this.currentRun) return;
+        if (!force && run.rev !== undefined && this.shownView?.runId === runId && this.shownView.rev === run.rev) return;
+        if (run.rev !== undefined) this.shownView = { runId, rev: run.rev };
         this.shownRun = runId;
         this.post({ type: 'run', run });
       };
@@ -107,6 +120,7 @@ export class RunPanel implements vscode.Disposable {
       if (run && this.pendingAgent && runId === this.currentRun) {
         this.currentAgent = this.pendingAgent;
         this.pendingAgent = null;
+        this.shownTrace = undefined;
         this.post({ type: 'select', agentId: this.currentAgent });
       }
       if (run && this.currentAgent && runId === this.currentRun) await this.pushTrace(runId, this.currentAgent);
@@ -122,7 +136,11 @@ export class RunPanel implements vscode.Disposable {
 
   private async pushTrace(runId: string, agentId: string): Promise<void> {
     const trace = await this.client.call<AgentTrace | undefined>('trace', [runId, agentId]);
-    if (trace && runId === this.currentRun && agentId === this.currentAgent) this.post({ type: 'trace', trace });
+    if (!trace || runId !== this.currentRun || agentId !== this.currentAgent) return;
+    // The webview drops an unchanged trace anyway, so the cheapest fix is not to send it.
+    if (this.shownTrace?.runId === runId && this.shownTrace.agentId === agentId && this.shownTrace.version === trace.version) return;
+    this.shownTrace = { runId, agentId, version: trace.version };
+    this.post({ type: 'trace', trace });
   }
 
   private scheduleLive(live: boolean): void {
