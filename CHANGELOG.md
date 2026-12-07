@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Live refreshes do far less work when nothing has moved: the run journal is read only as it grows,
+  an unchanged run view is never rebuilt or re-sent, and a selected agent's trace is only sent when it changes.
+- The timeline scans only the calls that can appear on screen, so long runs stay smooth while a run is live.
+- The minimap redraws only when the run's shape changes.
+
 ## 0.6.4
 
 - Windows paths in transcripts are shortened, resolved and opened correctly.

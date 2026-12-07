@@ -1,4 +1,5 @@
 /** The timeline's rows: phase headers, agent lanes, the legend and the minimap. */
+import { useMemo } from 'preact/hooks';
 import { type AgentSummary, type CallMark, type Kind, KINDS, type PhaseView, type Tally } from '../../shared/types';
 import { preciseDuration, tokens } from '../ui/format';
 import { StatusGlyph } from '../ui/icons';
@@ -77,6 +78,58 @@ export interface Place {
   (t: number): number;
 }
 
+/** An open call is still running, so it reaches as far right as the view does. */
+const endOf = (call: CallMark): number => (call.state === 'open' ? Infinity : call.at + (call.ms ?? 0));
+
+/**
+ * For each call, how far right any call up to it reaches: non-decreasing, so a binary search finds the
+ * first call that can appear in a window. Keyed by the marks array itself, which a live panel only gets
+ * afresh when new data arrives, so the 200ms ticks of a running chart reuse it.
+ */
+const reachCache = new WeakMap<CallMark[], Float64Array>();
+function reachOf(calls: CallMark[]): Float64Array {
+  let reach = reachCache.get(calls);
+  if (!reach) {
+    reach = new Float64Array(calls.length);
+    let far = -Infinity;
+    for (let i = 0; i < calls.length; i++) {
+      far = Math.max(far, endOf(calls[i]!));
+      reach[i] = far;
+    }
+    reachCache.set(calls, reach);
+  }
+  return reach;
+}
+
+/** The slice of an agent's calls that can appear in a time window, as [from, to) indices.
+ * Marks are ordered by when they started and their reach only grows, so both ends are binary searches:
+ * a lane redrawn every fraction of a second during a live run touches the calls on screen, not all of them. */
+export function visibleRange(calls: CallMark[], from: number, to: number): [number, number] {
+  if (!calls.length) return [0, 0];
+  const reach = reachOf(calls);
+  // First call whose reach runs into the window.
+  let start = 0;
+  {
+    let up = calls.length;
+    while (start < up) {
+      const mid = (start + up) >> 1;
+      if (reach[mid]! >= from) up = mid;
+      else start = mid + 1;
+    }
+  }
+  // First call that starts after the window.
+  let stop = start;
+  {
+    let up = calls.length;
+    while (stop < up) {
+      const mid = (stop + up) >> 1;
+      if (calls[mid]!.at <= to) stop = mid + 1;
+      else up = mid;
+    }
+  }
+  return [start, Math.max(start, stop)];
+}
+
 export function Lane({ agent, earlier, x, widthPx, now, runEndsAt, from, to, selected, stepId, onToggle, onCall }: {
   agent: AgentSummary;
   earlier: AgentSummary[];
@@ -100,6 +153,9 @@ export function Lane({ agent, earlier, x, widthPx, now, runEndsAt, from, to, sel
   const endX = Math.min(1, x(laneEnd));
   // A finished lane with nothing in view shrinks to one line, so a zoomed or live view stays about the agents on screen.
   const offscreen = !running && !selected && (laneEnd < from || (agent.startedAt ?? 0) > to);
+  // Only the calls that can appear in the window are looked at, so redrawing a live lane is cheap.
+  const [callStart, callStop] = visibleRange(agent.calls, from, to);
+  const visible = agent.calls.slice(callStart, callStop);
   return (
     <div class={`lane status-${agent.status}${selected ? ' selected' : ''}${offscreen ? ' offscreen' : ''}`}>
       <button class="lane-head" aria-pressed={selected} onClick={() => onToggle(agent.id)}>
@@ -130,23 +186,26 @@ export function Lane({ agent, earlier, x, widthPx, now, runEndsAt, from, to, sel
           else if (!selected) onToggle(agent.id);
         }}
       >
-        {earlier.flatMap((attempt) => attempt.calls.map((call) => {
-          const callEnd = call.at + (call.ms ?? 0);
-          if (callEnd < from || call.at > to) return null;
-          const left = x(call.at);
-          return (
-            <div
-              key={call.id}
-              data-step={call.id}
-              data-agent={attempt.id}
-              data-tip={`${call.label}\nAttempt ${attempt.attempt}, replaced: ${attempt.error ?? attempt.line ?? ''}`}
-              class={`call ghosted kind-${call.kind} state-${call.state}${stepId === call.id ? ' picked' : ''}`}
-              style={{ left: pct(left), width: pct(Math.max(0, x(callEnd) - left)) }}
-            />
-          );
-        }))}
+        {earlier.flatMap((attempt) => {
+          const [start, stop] = visibleRange(attempt.calls, from, to);
+          return attempt.calls.slice(start, stop).flatMap((call) => {
+            const callEnd = call.at + (call.ms ?? 0);
+            if (callEnd < from || call.at > to) return null;
+            const left = x(call.at);
+            return (
+              <div
+                key={call.id}
+                data-step={call.id}
+                data-agent={attempt.id}
+                data-tip={`${call.label}\nAttempt ${attempt.attempt}, replaced: ${attempt.error ?? attempt.line ?? ''}`}
+                class={`call ghosted kind-${call.kind} state-${call.state}${stepId === call.id ? ' picked' : ''}`}
+                style={{ left: pct(left), width: pct(Math.max(0, x(callEnd) - left)) }}
+              />
+            );
+          });
+        })}
         {agent.startedAt && endX > startX && <div class="lane-span" style={{ left: pct(startX), width: pct(endX - startX) }} />}
-        {agent.calls.map((call) => {
+        {visible.map((call) => {
           const isOpen = call.state === 'open';
           const callEnd = isOpen ? (running ? now : Math.max(call.at, laneEnd)) : call.at + (call.ms ?? 0);
           if (callEnd < from || call.at > to) return null;
@@ -191,16 +250,25 @@ export function Minimap({ agents, place, view, canPan, onPan }: {
   canPan: boolean;
   onPan: (fraction: number) => void;
 }) {
-  const paths: Record<string, string> = {};
-  agents.forEach((agent, row) => {
-    const y = row * 4 + 2;
-    for (const call of agent.calls) {
-      const key = call.state === 'error' ? 'failed' : call.kind;
-      const a = place(call.at) * 1000;
-      const b = Math.max(a + 2, place(call.at + (call.ms ?? 0)) * 1000);
-      paths[key] = `${paths[key] ?? ''}M${a.toFixed(1)} ${y}H${b.toFixed(1)}`;
-    }
-  });
+  // Rebuilding the paths walks every call, so only redo it when the run's shape moved: which agents exist,
+  // how many calls each has, and how many of those failed. A call changing state without one of those
+  // moving does not change the picture, and the shape is rebuilt at most once per change.
+  const signature = agents.map((a) => `${a.id}:${a.calls.length}:${a.failedCalls}`).join('|');
+  const paths = useMemo(() => {
+    const out: Record<string, string> = {};
+    agents.forEach((agent, row) => {
+      const y = row * 4 + 2;
+      for (const call of agent.calls) {
+        const key = call.state === 'error' ? 'failed' : call.kind;
+        const a = place(call.at) * 1000;
+        const b = Math.max(a + 2, place(call.at + (call.ms ?? 0)) * 1000);
+        out[key] = `${out[key] ?? ''}M${a.toFixed(1)} ${y}H${b.toFixed(1)}`;
+      }
+    });
+    return out;
+    // The signature covers what the paths depend on; agents and place are rebuilt every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signature]);
   return (
     <div
       class={canPan ? 'minimap can-pan' : 'minimap'}

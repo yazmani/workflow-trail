@@ -167,6 +167,8 @@ export interface RunView extends RunListItem {
   insights: Insights;
   /** True until every transcript has been read at least once. */
   scanning: boolean;
+  /** Changes each time the view differs from the one built before it, so a panel can skip sending an unchanged view. */
+  rev?: number;
 }
 
 export type StepState = 'open' | 'ok' | 'error';
