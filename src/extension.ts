@@ -82,16 +82,8 @@ export function activate(context: vscode.ExtensionContext): { runs: () => RunLis
     try {
       const before = new Set(runs.filter((r) => r.status === 'running').map((r) => r.id));
       runs = await client.call<RunListItem[]>('list', []);
-      // The reader treats a missing or unreadable folder as "no runs"; say so instead, so the sidebar can point at the setting.
-      const dir = claudeDir();
-      try {
-        fs.readdirSync(dir);
-        listError = undefined;
-      } catch (error) {
-        listError = (error as NodeJS.ErrnoException).code === 'ENOENT'
-          ? `There is no Claude folder at ${dir}.`
-          : `The Claude folder at ${dir} could not be read.`;
-      }
+      // The reader treats a missing or unreadable folder as "no runs"; it says so itself, so the sidebar can point at the setting.
+      listError = await client.call<string | undefined>('folderProblem', []);
       if (loaded) {
         announceEnded(lastStatus, runs, notifyMode(), {
           open: (id) => void panel.open(id),

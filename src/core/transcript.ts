@@ -275,6 +275,14 @@ export class TranscriptFollower {
     return total;
   }
 
+  /** True when some message's usage could not be priced, so costUsd covers less than the whole transcript. */
+  get costPartial(): boolean {
+    for (const { usage, model } of this.usageByMessage.values()) {
+      if (messageCost(model ?? this.lastModel, usage) === undefined) return true;
+    }
+    return false;
+  }
+
   get allSteps(): StepRecord[] {
     return [...this.steps.values()];
   }

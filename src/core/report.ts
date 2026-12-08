@@ -23,7 +23,9 @@ export function reportMarkdown(run: RunView, now = Date.now()): string {
     `${agents.length} ${agents.length === 1 ? 'agent' : 'agents'}${failed ? ` (${failed} failed)` : ''}`,
     run.toolCalls ? `${run.toolCalls.toLocaleString('en-US')} tool calls` : '',
     run.outTokens ? `${tokens(run.outTokens)} tokens out` : '',
-    run.costUsd !== undefined ? `≈ ${money(run.costUsd)} at API prices` : '',
+    run.costUsd !== undefined
+      ? `≈ ${money(run.costUsd)}${run.costPartial ? '+' : ''} at API prices${run.costPartial ? ' (some agents not priced)' : ''}`
+      : '',
   ].filter(Boolean);
   const out: string[] = [`## ${run.name} · ${STATUS[run.status]}`, '', facts.join(' · ')];
   if (run.summary) out.push('', `> ${run.summary}`);

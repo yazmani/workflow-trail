@@ -81,6 +81,9 @@ export interface Place {
 /** An open call is still running, so it reaches as far right as the view does. */
 const endOf = (call: CallMark): number => (call.state === 'open' ? Infinity : call.at + (call.ms ?? 0));
 
+/** Where a call ends once it is no longer open; an open call has no duration yet. */
+const doneEnd = (call: CallMark): number => call.at + (call.ms ?? 0);
+
 /**
  * For each call, how far right any call up to it reaches: non-decreasing, so a binary search finds the
  * first call that can appear in a window. Keyed by the marks array itself, which a live panel only gets
@@ -215,7 +218,7 @@ export function Lane({ agent, earlier, x, widthPx, now, runEndsAt, from, to, sel
         {earlier.flatMap((attempt) => {
           const [start, stop] = visibleRange(attempt.calls, from, to);
           return attempt.calls.slice(start, stop).flatMap((call) => {
-            const callEnd = call.at + (call.ms ?? 0);
+            const callEnd = doneEnd(call);
             if (callEnd < from || call.at > to) return null;
             const left = x(call.at);
             return (
@@ -233,7 +236,7 @@ export function Lane({ agent, earlier, x, widthPx, now, runEndsAt, from, to, sel
         {agent.startedAt && endX > startX && <div class="lane-span" style={{ left: pct(startX), width: pct(endX - startX) }} />}
         {visible.map((call) => {
           const isOpen = call.state === 'open';
-          const callEnd = isOpen ? (running ? now : Math.max(call.at, laneEnd)) : call.at + (call.ms ?? 0);
+          const callEnd = isOpen ? (running ? now : Math.max(call.at, laneEnd)) : doneEnd(call);
           if (callEnd < from || call.at > to) return null;
           const left = x(call.at);
           const width = Math.max(0, x(callEnd) - left);
@@ -273,17 +276,32 @@ export function Lane({ agent, earlier, x, widthPx, now, runEndsAt, from, to, sel
   );
 }
 
-export function Minimap({ agents, place, view, canPan, onPan }: {
+/**
+ * What the minimap's paths depend on: the run's revision, so a call finishing or arriving rebuilds them;
+ * the time scale at one-second resolution, since a live run's picture stretches as its end advances; and
+ * each agent's shape, as a backstop for views that carry no revision yet.
+ */
+export function minimapKey(agents: AgentSummary[], rev: number | undefined, start: number, end: number): string {
+  // The scale maps [start, end] onto the minimap. A live run's end advances every tick, but the picture
+  // only moves visibly when the scale moves, so the key follows it at one-second resolution: a second of
+  // drift is a fraction of a minimap unit on any run worth watching, and the paths rebuild at most once
+  // a second instead of on every 200ms tick.
+  return `${rev ?? 0}|${start}:${Math.round(end / 1000)}|${agents.map((a) => `${a.id}:${a.calls.length}:${a.failedCalls}`).join('|')}`;
+}
+
+export function Minimap({ agents, place, start, end, rev, view, canPan, onPan }: {
   agents: AgentSummary[];
   place: Place;
+  start: number;
+  end: number;
+  rev?: number;
   view: [number, number];
   canPan: boolean;
   onPan: (fraction: number) => void;
 }) {
-  // Rebuilding the paths walks every call, so only redo it when the run's shape moved: which agents exist,
-  // how many calls each has, and how many of those failed. A call changing state without one of those
-  // moving does not change the picture, and the shape is rebuilt at most once per change.
-  const signature = agents.map((a) => `${a.id}:${a.calls.length}:${a.failedCalls}`).join('|');
+  // Rebuilding the paths walks every call, so only redo it when the picture moved: the run's revision,
+  // a scale that moved a second, or an agent's shape.
+  const signature = minimapKey(agents, rev, start, end);
   const paths = useMemo(() => {
     const out: Record<string, string> = {};
     agents.forEach((agent, row) => {
@@ -291,7 +309,7 @@ export function Minimap({ agents, place, view, canPan, onPan }: {
       for (const call of agent.calls) {
         const key = call.state === 'error' ? 'failed' : call.kind;
         const a = place(call.at) * 1000;
-        const b = Math.max(a + 2, place(call.at + (call.ms ?? 0)) * 1000);
+        const b = Math.max(a + 2, place(doneEnd(call)) * 1000);
         out[key] = `${out[key] ?? ''}M${a.toFixed(1)} ${y}H${b.toFixed(1)}`;
       }
     });

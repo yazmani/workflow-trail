@@ -1,5 +1,5 @@
 /** Finds workflow runs in the Claude folder and reads them, caching what has not changed since the last look. */
-import { promises as fs } from 'node:fs';
+import { promises as fs, readdirSync } from 'node:fs';
 import * as path from 'node:path';
 import { baseName, outsideWorktree } from '../shared/paths';
 import type { AgentTrace, CrewMember, LiveCall, PhaseCount, RunListItem, RunStatus, RunView, StepDetail } from '../shared/types';
@@ -39,7 +39,11 @@ interface ViewMark {
 /** How many views are kept: one per open panel plus a little slack. */
 const MAX_VIEWS = 6;
 
+/** The journal file of a run's folder, when the run has one. */
+const journalFileOf = (location: RunLocation): string | undefined => (location.dir ? path.join(location.dir, 'journal.jsonl') : undefined);
+
 export class Reader {
+  private readonly claudeDir: string;
   private readonly projectsDir: string;
   private readonly sessionsDir: string;
   private locations = new Map<string, RunLocation>();
@@ -55,6 +59,7 @@ export class Reader {
   private launchScans = new Map<string, { size: number; launches: Map<string, Launch> }>();
 
   constructor(claudeDir: string) {
+    this.claudeDir = claudeDir;
     this.projectsDir = path.join(claudeDir, 'projects');
     this.sessionsDir = path.join(claudeDir, 'sessions');
   }
@@ -115,14 +120,15 @@ export class Reader {
 
   /** The journal was appended to after the final state was saved, so agents started again: the run was resumed. */
   private async resumed(location: RunLocation, state: RunState | undefined): Promise<boolean> {
-    if (!state || !location.dir || !location.stateFile) return false;
-    return (await mtime(path.join(location.dir, 'journal.jsonl'))) > (await mtime(location.stateFile)) + RESUME_GRACE_MS;
+    const journal = journalFileOf(location);
+    if (!state || !journal || !location.stateFile) return false;
+    return (await mtime(journal)) > (await mtime(location.stateFile)) + RESUME_GRACE_MS;
   }
 
   /** The journal parsed so far, reading only what was appended since the last look. */
   private async readJournal(location: RunLocation): Promise<JournalEntry[]> {
-    if (!location.dir) return [];
-    const file = path.join(location.dir, 'journal.jsonl');
+    const file = journalFileOf(location);
+    if (!file) return [];
     let stat: Awaited<ReturnType<typeof fs.stat>>;
     try {
       stat = await fs.stat(file);
@@ -242,8 +248,9 @@ export class Reader {
   }
 
   private async lastWrite(location: RunLocation): Promise<number> {
-    if (!location.dir) return 0;
-    let latest = await mtime(path.join(location.dir, 'journal.jsonl'));
+    const journal = journalFileOf(location);
+    if (!journal || !location.dir) return 0;
+    let latest = await mtime(journal);
     for (const name of await listDir(location.dir)) {
       if (name.endsWith('.jsonl')) latest = Math.max(latest, await mtime(path.join(location.dir, name)));
     }
@@ -269,7 +276,8 @@ export class Reader {
     const total = latest.length;
     const doneCount = latest.filter((id) => finished.has(id)).length;
     const failedCount = latest.filter((id) => failed.has(id) && !finished.has(id)).length;
-    const startStamp = state?.startTime ?? (location.dir ? await birthTime(path.join(location.dir, 'journal.jsonl')) : 0);
+    const journalFile = journalFileOf(location);
+    const startStamp = state?.startTime ?? (journalFile ? await birthTime(journalFile) : 0);
     const extras = await this.extras(location, state, journal, status, resumed, meta);
     const live = status === 'running' && withLive ? await this.liveCalls(location, extras.crew ?? []) : undefined;
     return {
@@ -302,7 +310,8 @@ export class Reader {
     resumed: boolean,
     meta: ScriptMeta | undefined,
   ): Promise<Extras> {
-    const journalStamp = location.dir ? await mtime(path.join(location.dir, 'journal.jsonl')) : 0;
+    const journalFile = journalFileOf(location);
+    const journalStamp = journalFile ? await mtime(journalFile) : 0;
     const stateStamp = location.stateFile ? await mtime(location.stateFile) : 0;
     const key = `${journalStamp}:${stateStamp}:${status}`;
     const cached = this.extrasCache.get(location.id);
@@ -430,6 +439,21 @@ export class Reader {
     return items.sort((a, b) => Number(b.status === 'running') - Number(a.status === 'running') || b.updatedAt - a.updatedAt);
   }
 
+  /**
+   * Whether the configured Claude folder can be read, as the sentence to show the user when it cannot.
+   * A missing or unreadable folder reads as "no runs", so the sidebar needs this to say why the list is empty.
+   */
+  folderProblem(): string | undefined {
+    try {
+      readdirSync(this.claudeDir);
+      return undefined;
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code === 'ENOENT'
+        ? `There is no Claude folder at ${this.claudeDir}.`
+        : `The Claude folder at ${this.claudeDir} could not be read.`;
+    }
+  }
+
   private openRun(id: string): OpenRun {
     let run = this.open.get(id);
     if (!run) {
@@ -456,7 +480,7 @@ export class Reader {
     const journal = await this.readJournal(location);
     const script = await this.scriptFor(location);
     const open = this.openRun(id);
-    const journalFile = location.dir ? path.join(location.dir, 'journal.jsonl') : undefined;
+    const journalFile = journalFileOf(location);
     const mark = this.views.get(id);
 
     const agentIds = new Set<string>();

@@ -369,7 +369,11 @@ export function Inspector({ agent, attempts, trace, now, stepId, load, openFile,
         <span class="ins-facts num">
           {agent.outTokens > 0 && <span>{tokens(agent.outTokens)} out</span>}
           {(mine?.contextTokens ?? 0) > 0 && <span>{tokens(mine!.contextTokens)} in context</span>}
-          {agent.costUsd !== undefined && <span title="What this agent's tokens would cost at API list prices">≈ {money(agent.costUsd)}</span>}
+          {agent.costUsd !== undefined && (
+            <span title={agent.costPartial ? "What this agent's tokens would cost at API list prices. Some of its usage could not be priced." : "What this agent's tokens would cost at API list prices"}>
+              ≈ {money(agent.costUsd)}{agent.costPartial ? '+' : ''}
+            </span>
+          )}
           {agent.model && <span>{agent.model}</span>}
           {agent.worktree && <span class="tag">own worktree</span>}
         </span>

@@ -123,7 +123,7 @@ export function RunPanel({ run, now, onCall, openFile }: {
         />
         <Stat label="Tokens out" value={tokens(run.outTokens)} sub={agents.length ? `${tokens(Math.round(run.outTokens / agents.length))} per agent` : undefined} />
         {run.costUsd !== undefined && (
-          <Stat label="Cost" value={money(run.costUsd)} sub="estimate at API list prices" />
+          <Stat label="Cost" value={money(run.costUsd)} sub={run.costPartial ? 'estimate at API list prices; some agents unpriced' : 'estimate at API list prices'} />
         )}
         {ins.retriedAgents > 0 && (
           <Stat label="Retries" value={String(ins.retriedAgents)} sub={`${duration(ins.retriedMs)} of agent time redone`} tone="tone-warn-text" />

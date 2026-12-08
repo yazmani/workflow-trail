@@ -3,7 +3,7 @@ import { Reader } from './core/reader';
 
 export interface WorkerRequest {
   id: number;
-  method: 'list' | 'view' | 'trace' | 'step';
+  method: 'list' | 'view' | 'trace' | 'step' | 'folderProblem';
   args: string[];
 }
 
@@ -20,6 +20,8 @@ parentPort?.on('message', (request: WorkerRequest) => {
     switch (request.method) {
       case 'list':
         return reader.list();
+      case 'folderProblem':
+        return Promise.resolve(reader.folderProblem());
       case 'view':
         return reader.view(a, (run) => reply({ progress: request.id, run }));
       case 'trace':

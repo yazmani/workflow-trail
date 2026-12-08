@@ -2,10 +2,11 @@ import { writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { messageCost, normalizeModel, priceFor } from '../src/core/cost';
+import { Reader } from '../src/core/reader';
 import { reportMarkdown } from '../src/core/report';
 import { TranscriptFollower } from '../src/core/transcript';
 import type { RunView } from '../src/shared/types';
-import { T0, iso, lines, tempDir } from './fixture';
+import { T0, iso, lines, tempDir, writeRun } from './fixture';
 
 const M = 1_000_000;
 
@@ -94,6 +95,22 @@ describe('TranscriptFollower cost', () => {
     expect(f.costUsd).toBeUndefined();
   });
 
+  it('marks the estimate partial when some usage is not priced', async () => {
+    const f = new TranscriptFollower(fileWith(lines(
+      assistant('m1', haikuUsage, 'claude-haiku-4-5', 0),
+      assistant('m2', haikuUsage, 'gpt-4', 1),
+    )));
+    await f.pull();
+    expect(f.costUsd).toBeCloseTo(1.6, 10);
+    expect(f.costPartial).toBe(true);
+  });
+
+  it('says the estimate is whole when every message is priced', async () => {
+    const f = new TranscriptFollower(fileWith(lines(assistant('m1', haikuUsage, 'claude-haiku-4-5'))));
+    await f.pull();
+    expect(f.costPartial).toBe(false);
+  });
+
   it('starts over when the file is replaced', async () => {
     const file = fileWith(lines(assistant('m1', haikuUsage, 'claude-haiku-4-5')));
     const f = new TranscriptFollower(file);
@@ -119,5 +136,40 @@ describe('report cost', () => {
 
   it('adds the estimate to the facts line when the run has a cost', () => {
     expect(reportMarkdown(run({ costUsd: 0.42 }))).toContain('≈ $0.42 at API prices');
+  });
+
+  it('marks the estimate as a floor when some usage is not priced', () => {
+    expect(reportMarkdown(run({ costUsd: 0.42, costPartial: true }))).toContain('≈ $0.42+ at API prices');
+  });
+});
+
+describe('run cost coverage', () => {
+  const assistant = (id: string, model?: string): string =>
+    JSON.stringify({
+      type: 'assistant',
+      timestamp: iso(0),
+      message: { id, role: 'assistant', content: [{ type: 'text', text: 'hi' }], ...(model ? { model } : {}), usage: { input_tokens: M, output_tokens: 100_000, cache_read_input_tokens: M, cache_creation_input_tokens: 0 } },
+    });
+
+  it('sums the priced agents and says the run is partial', async () => {
+    const dir = tempDir();
+    writeRun(dir, {
+      id: 'wf_cost',
+      journal: [
+        { type: 'started', key: 'k1', agentId: 'known', label: 'Known', phase: 'Build' },
+        { type: 'started', key: 'k2', agentId: 'unknown', label: 'Unknown', phase: 'Build' },
+        { type: 'result', key: 'k1', agentId: 'known', result: 'Done' },
+        { type: 'result', key: 'k2', agentId: 'unknown', result: 'Done' },
+      ],
+      transcripts: { known: lines(assistant('m1', 'claude-haiku-4-5')), unknown: lines(assistant('m2', 'gpt-4')) },
+      state: { workflowName: 'cost', status: 'completed', startTime: T0, durationMs: 1000, timestamp: new Date(T0 + 1000).toISOString(), phases: [{ title: 'Build' }] },
+    });
+    const run = await new Reader(dir).view('wf_cost');
+    expect(run?.costUsd).toBeCloseTo(1.6, 10);
+    expect(run?.costPartial).toBe(true);
+    const agents = Object.fromEntries((run?.phases[0]?.agents ?? []).map((a) => [a.id, a]));
+    expect(agents['known']?.costPartial).toBeUndefined();
+    expect(agents['unknown']?.costUsd).toBeUndefined();
+    expect(agents['unknown']?.costPartial).toBe(true);
   });
 });
