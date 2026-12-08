@@ -10,6 +10,8 @@ export interface ModelPrice {
   output: number;
   /** Cache reads in dollars per million tokens; 0.1× the input rate when the model's pricing doesn't list one. */
   read?: number;
+  /** Rates for prompts above `over` tokens, when the model's pricing tiers by prompt size. */
+  long?: { over: number; input: number; output: number };
 }
 
 const PRICES: Record<string, ModelPrice> = {
@@ -28,19 +30,18 @@ const PRICES: Record<string, ModelPrice> = {
   'claude-sonnet-5-5': { input: 2, output: 10, read: 0.1 },
   'claude-sonnet-5': { input: 2, output: 10 },
   'claude-sonnet-4-6': { input: 3, output: 15 },
-  'claude-haiku-5-5': { input: 0.1, output: 0.5 },
+  'claude-haiku-5-5': { input: 0.1, output: 0.5, long: { over: 100_000, input: 0.5, output: 2.5 } },
   'claude-haiku-4-5': { input: 1, output: 5 },
-  // Older models, still common in transcripts from earlier runs.
+  // Older models, still common in transcripts from earlier runs. Keys are the forms the dated
+  // ids in transcripts normalize to: claude-sonnet-4-20250514 → claude-sonnet-4.
   'claude-opus-4-5': { input: 5, output: 25 },
   'claude-opus-4-1': { input: 15, output: 75 },
-  'claude-opus-4-0': { input: 15, output: 75 },
+  'claude-opus-4': { input: 15, output: 75 },
   'claude-sonnet-4-5': { input: 3, output: 15 },
-  'claude-sonnet-4-0': { input: 3, output: 15 },
-  'claude-sonnet-3-7': { input: 3, output: 15 },
-  'claude-sonnet-3-5': { input: 3, output: 15 },
-  'claude-haiku-4-0': { input: 1, output: 5 },
-  'claude-haiku-3-5': { input: 0.8, output: 4 },
+  'claude-sonnet-4': { input: 3, output: 15 },
+  'claude-3-7-sonnet': { input: 3, output: 15 },
   'claude-3-5-sonnet': { input: 3, output: 15 },
+  'claude-3-sonnet': { input: 3, output: 15 },
   'claude-3-5-haiku': { input: 0.8, output: 4 },
   'claude-3-opus': { input: 15, output: 75 },
   'claude-3-haiku': { input: 0.25, output: 1.25 },
@@ -73,14 +74,17 @@ export interface Usage {
 export function messageCost(model: string | undefined, usage: Usage): number | undefined {
   const price = priceFor(model);
   if (!price) return undefined;
-  const read = price.read ?? price.input * 0.1;
+  // Every prompt-side token counts toward a tiered model's prompt-size threshold.
+  const prompt = usage.input + usage.cacheRead + usage.cacheCreation5m + usage.cacheCreation1h;
+  const tier = price.long && prompt > price.long.over ? price.long : price;
+  const read = price.read ?? tier.input * 0.1;
   const millions = 1_000_000;
   return (
-    (usage.input * price.input +
+    (usage.input * tier.input +
       usage.cacheRead * read +
       // Cache writes cost 1.25× the input rate for 5 minutes and 2× for an hour.
-      (usage.cacheCreation5m * 1.25 + usage.cacheCreation1h * 2) * price.input +
-      usage.output * price.output) /
+      (usage.cacheCreation5m * 1.25 + usage.cacheCreation1h * 2) * tier.input +
+      usage.output * tier.output) /
     millions
   );
 }
