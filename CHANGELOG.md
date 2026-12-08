@@ -5,6 +5,7 @@
 - A rough dollar estimate of what a run's tokens would cost at Anthropic API list prices, on the run bar,
   the summary, each agent and the copied report. Claude Code bills through your subscription; this is a yardstick.
   An agent whose model is not priced is left out of the sum, and the estimate is then marked "+" and called a floor.
+  Notices Claude Code writes for itself — a slept machine, an API error — are not counted as usage.
 - When the run list can't be read — a missing Claude folder, or a failed read — the sidebar says why
   instead of showing nothing, and keeps trying.
 - Tool-call blocks on the timeline are keyboard-navigable: Tab reaches each lane, arrow keys walk its
