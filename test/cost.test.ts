@@ -1,0 +1,123 @@
+import { writeFileSync } from 'node:fs';
+import * as path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { messageCost, normalizeModel, priceFor } from '../src/core/cost';
+import { reportMarkdown } from '../src/core/report';
+import { TranscriptFollower } from '../src/core/transcript';
+import type { RunView } from '../src/shared/types';
+import { T0, iso, lines, tempDir } from './fixture';
+
+const M = 1_000_000;
+
+describe('pricing', () => {
+  it('strips dated ids and context suffixes', () => {
+    expect(normalizeModel('claude-sonnet-4-5-20250929')).toBe('claude-sonnet-4-5');
+    expect(normalizeModel('claude-opus-5[1m]')).toBe('claude-opus-5');
+    expect(normalizeModel('Claude-Opus-4-5')).toBe('claude-opus-4-5');
+  });
+
+  it('prices dated ids through their family', () => {
+    expect(priceFor('claude-sonnet-4-5-20250929')).toEqual({ input: 3, output: 15 });
+    expect(priceFor('gpt-4')).toBeUndefined();
+    expect(priceFor(undefined)).toBeUndefined();
+  });
+
+  it('prices input, output and cache tokens per million', () => {
+    // Sonnet 5.5: $2 in, $10 out, $0.10 cache reads, writes at 1.25× input = $2.50.
+    expect(messageCost('claude-sonnet-5-5', { input: M, cacheRead: M, cacheCreation: M, output: M })).toBeCloseTo(14.6, 10);
+  });
+
+  it('falls back to 0.1× input for reads and 1.25× for writes when a model has no listed price', () => {
+    // Haiku 4.5: $1 in, $5 out; reads 0.1, writes 1.25.
+    expect(messageCost('claude-haiku-4-5', { input: M, cacheRead: M, cacheCreation: 0, output: 100_000 })).toBeCloseTo(1.6, 10);
+  });
+
+  it('prices cache reads at the rate a model lists, not the default fraction', () => {
+    // Fable 5.1: $10 in, reads $0.25 — the 0.1× default would charge $1, four times too much.
+    expect(messageCost('claude-fable-5-1', { input: M, cacheRead: M, cacheCreation: 0, output: 0 })).toBeCloseTo(10.25, 10);
+    // Fable 5 and Mythos 5 list reads at $1, the full 0.1× of their input rate.
+    expect(messageCost('claude-mythos-5', { input: M, cacheRead: M, cacheCreation: 0, output: 0 })).toBeCloseTo(11, 10);
+  });
+
+  it('prices nothing for a model it does not know', () => {
+    expect(messageCost('gpt-4', { input: M, cacheRead: 0, cacheCreation: 0, output: M })).toBeUndefined();
+    expect(messageCost(undefined, { input: M, cacheRead: 0, cacheCreation: 0, output: M })).toBeUndefined();
+  });
+});
+
+describe('TranscriptFollower cost', () => {
+  const assistant = (id: string, usage: Record<string, number>, model?: string, at = 0): string =>
+    JSON.stringify({
+      type: 'assistant',
+      timestamp: iso(at),
+      message: { id, role: 'assistant', content: [{ type: 'text', text: 'hi' }], ...(model ? { model } : {}), usage },
+    });
+
+  const fileWith = (text: string): string => {
+    const file = path.join(tempDir(), 'agent-a.jsonl');
+    writeFileSync(file, text);
+    return file;
+  };
+
+  const haikuUsage = { input_tokens: M, output_tokens: 100_000, cache_read_input_tokens: M, cache_creation_input_tokens: 0 };
+
+  it('estimates cost from the usage breakdown of each priced message', async () => {
+    const f = new TranscriptFollower(fileWith(lines(assistant('m1', haikuUsage, 'claude-haiku-4-5'))));
+    await f.pull();
+    expect(f.costUsd).toBeCloseTo(1.6, 10);
+  });
+
+  it('counts a message split across several lines once', async () => {
+    const f = new TranscriptFollower(fileWith(lines(
+      assistant('m1', haikuUsage, 'claude-haiku-4-5', 0),
+      assistant('m1', haikuUsage, 'claude-haiku-4-5', 1),
+    )));
+    await f.pull();
+    expect(f.costUsd).toBeCloseTo(1.6, 10);
+  });
+
+  it('prices a message without its own model at the last one seen', async () => {
+    const f = new TranscriptFollower(fileWith(lines(
+      assistant('m1', haikuUsage, 'claude-haiku-4-5', 0),
+      assistant('m2', haikuUsage, undefined, 1),
+    )));
+    await f.pull();
+    expect(f.costUsd).toBeCloseTo(3.2, 10);
+  });
+
+  it('says nothing when no message names a priced model', async () => {
+    const f = new TranscriptFollower(fileWith(lines(
+      assistant('m1', haikuUsage, 'gpt-4', 0),
+      assistant('m2', haikuUsage, undefined, 1),
+    )));
+    await f.pull();
+    expect(f.costUsd).toBeUndefined();
+  });
+
+  it('starts over when the file is replaced', async () => {
+    const file = fileWith(lines(assistant('m1', haikuUsage, 'claude-haiku-4-5')));
+    const f = new TranscriptFollower(file);
+    await f.pull();
+    writeFileSync(file, lines(assistant('m2', haikuUsage, 'claude-haiku-4-5')));
+    await f.pull();
+    expect(f.costUsd).toBeCloseTo(1.6, 10);
+  });
+});
+
+describe('report cost', () => {
+  const run = (over: Partial<RunView>): RunView => ({
+    id: 'wf_r', name: 'ship-it', summary: '', project: 'app', status: 'completed', startedAt: T0, updatedAt: T0 + 120_000,
+    agents: { total: 1, finished: 1, failed: 0, running: 0 },
+    phases: [], logs: [], tally: {}, toolCalls: 3, failedCalls: 0, outTokens: 4200, scanning: false,
+    insights: { toolMs: {}, agentMs: 0, activeMs: 0, peakParallel: 1, retriedAgents: 0, retriedMs: 0, slowest: [], files: [], failures: [] },
+    ...over,
+  });
+
+  it('leaves the facts line alone when the model is not priced', () => {
+    expect(reportMarkdown(run({}))).not.toContain('at API prices');
+  });
+
+  it('adds the estimate to the facts line when the run has a cost', () => {
+    expect(reportMarkdown(run({ costUsd: 0.42 }))).toContain('≈ $0.42 at API prices');
+  });
+});

@@ -180,6 +180,32 @@ export function Lane({ agent, earlier, x, widthPx, now, runEndsAt, from, to, sel
       </button>
       <div
         class="track"
+        tabIndex={0}
+        aria-label={`${agent.label}, ${agent.calls.length} ${agent.calls.length === 1 ? 'call' : 'calls'}. Arrow keys walk the calls, Enter opens one.`}
+        onKeyDown={(e) => {
+          const track = e.currentTarget;
+          // Ghosted attempts stay mouse-only: the keyboard walks the agent's own calls, in time order.
+          const calls = [...track.querySelectorAll<HTMLElement>('[data-step]:not(.ghosted)')];
+          const at = calls.indexOf(document.activeElement as HTMLElement);
+          if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+            e.preventDefault();
+            const dir = e.key === 'ArrowRight' ? 1 : -1;
+            const next = at < 0 ? (dir === 1 ? 0 : calls.length - 1) : at + dir;
+            if (next >= 0 && next < calls.length) calls[next]!.focus();
+          } else if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            const hit = at >= 0 ? calls[at]! : null;
+            if (hit?.dataset.step) onCall(agent.id, hit.dataset.step);
+            else if (!selected) onToggle(agent.id);
+          } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            const lanes = [...(track.closest('.lanes')?.querySelectorAll<HTMLElement>('.lane') ?? [])];
+            const lane = track.closest<HTMLElement>('.lane');
+            const laneAt = lane ? lanes.indexOf(lane) : -1;
+            const next = lanes[Math.max(0, Math.min(lanes.length - 1, laneAt + (e.key === 'ArrowDown' ? 1 : -1)))];
+            next?.querySelector<HTMLElement>('.track')?.focus();
+          }
+        }}
         onClick={(e) => {
           const hit = (e.target as HTMLElement).closest<HTMLElement>('[data-step]');
           if (hit?.dataset.step) onCall(hit.dataset.agent ?? agent.id, hit.dataset.step);
@@ -213,11 +239,15 @@ export function Lane({ agent, earlier, x, widthPx, now, runEndsAt, from, to, sel
           const width = Math.max(0, x(callEnd) - left);
           const fits = width * widthPx > call.label.length * 6.4 + 12;
           const took = isOpen ? (running ? 'running' : 'never finished') : preciseDuration(call.ms ?? 0);
+          const detail = `${KIND_NAMES[call.kind]}, ${call.state === 'error' ? `failed after ${took}` : took}`;
           return (
             <div
               key={call.id}
               data-step={call.id}
-              data-tip={`${call.label}\n${KIND_NAMES[call.kind]}, ${call.state === 'error' ? `failed after ${took}` : took}`}
+              data-tip={`${call.label}\n${detail}`}
+              tabIndex={-1}
+              role="button"
+              aria-label={`${call.label}. ${detail}`}
               class={`call kind-${call.kind} state-${call.state}${isOpen && running ? ' live' : ''}${stepId === call.id ? ' picked' : ''}`}
               style={{ left: pct(left), width: pct(width) }}
             >

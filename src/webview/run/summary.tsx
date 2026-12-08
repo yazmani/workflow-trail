@@ -2,7 +2,7 @@
 import { splitPath } from '../../shared/paths';
 import { sentenceFromTally } from '../../core/tools';
 import { type AgentSummary, type CallRef, KINDS, type PhaseView, type RunView } from '../../shared/types';
-import { clock, clusterMessages, duration, preciseDuration, shortPaths, tokens } from '../ui/format';
+import { clock, clusterMessages, duration, money, preciseDuration, shortPaths, tokens } from '../ui/format';
 import { KindIcon, StatusGlyph } from '../ui/icons';
 import { Value } from '../ui/value';
 import { LIMIT_PAUSE_MS, longestIdle, runEnd } from './facts';
@@ -122,6 +122,9 @@ export function RunPanel({ run, now, onCall, openFile }: {
           tone={run.failedCalls / Math.max(1, run.toolCalls) > 0.1 ? 'tone-bad-text' : undefined}
         />
         <Stat label="Tokens out" value={tokens(run.outTokens)} sub={agents.length ? `${tokens(Math.round(run.outTokens / agents.length))} per agent` : undefined} />
+        {run.costUsd !== undefined && (
+          <Stat label="Cost" value={money(run.costUsd)} sub="estimate at API list prices" />
+        )}
         {ins.retriedAgents > 0 && (
           <Stat label="Retries" value={String(ins.retriedAgents)} sub={`${duration(ins.retriedMs)} of agent time redone`} tone="tone-warn-text" />
         )}

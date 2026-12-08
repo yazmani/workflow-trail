@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { breakCommand, commandTitle, describeTool, sentenceFromTally } from '../src/core/tools';
-import { axisTicks, clusterMessages, diffLines, duration, invertScale, linkPaths, preciseDuration, shortPaths, timeScale, tokens, viewWindow } from '../src/webview/ui/format';
+import { axisTicks, clusterMessages, diffLines, duration, invertScale, linkPaths, money, preciseDuration, shortPaths, timeScale, tokens, viewWindow } from '../src/webview/ui/format';
 
 
 describe('describeTool', () => {
@@ -40,6 +40,10 @@ describe('formatting', () => {
     expect(tokens(1500)).toBe('1.5k');
     expect(tokens(84_000)).toBe('84k');
     expect(tokens(2_500_000)).toBe('2.5M');
+    expect(money(0.42)).toBe('$0.42');
+    expect(money(3.14159)).toBe('$3.14');
+    expect(money(27.5)).toBe('$27.5');
+    expect(money(1234.5)).toBe('$1,235');
   });
 });
 

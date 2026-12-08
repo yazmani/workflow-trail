@@ -80,6 +80,29 @@ export function Skeleton() {
   );
 }
 
+/** The tail both no-runs states share: which folder is being read, and how to point somewhere else. */
+function FolderFoot({ claudeDir }: { claudeDir: string }) {
+  return (
+    <>
+      <p class="muted small">Reading <code>{claudeDir}</code></p>
+      <button class="btn" onClick={() => send({ type: 'settings' })}><Icon name="gear" />Change folder</button>
+    </>
+  );
+}
+
+/** The run list could not be read: what went wrong, and the two ways out of it. */
+export function Problem({ error, claudeDir }: { error: string; claudeDir: string }) {
+  return (
+    <div class="empty-state problem">
+      <Icon name="warn" class="problem-icon" />
+      <h2>Workflow Trail can't read your runs</h2>
+      <p>{error}</p>
+      <FolderFoot claudeDir={claudeDir} />
+      <button class="linkish" onClick={() => send({ type: 'refresh' })}>Try again</button>
+    </div>
+  );
+}
+
 export function Empty({ claudeDir }: { claudeDir: string }) {
   return (
     <div class="empty-state">
@@ -99,8 +122,7 @@ export function Empty({ claudeDir }: { claudeDir: string }) {
         <li>Watch it here while it runs.</li>
         <li>Open any run to replay it call by call.</li>
       </ol>
-      <p class="muted small">Reading <code>{claudeDir}</code></p>
-      <button class="btn" onClick={() => send({ type: 'settings' })}><Icon name="gear" />Change folder</button>
+      <FolderFoot claudeDir={claudeDir} />
     </div>
   );
 }

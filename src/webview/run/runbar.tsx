@@ -1,6 +1,6 @@
 /** The bar across the top of the run panel: status, totals and the phase pipeline. */
 import type { RunView } from '../../shared/types';
-import { clock, duration, tokens } from '../ui/format';
+import { clock, duration, money, tokens } from '../ui/format';
 import { LIMIT_PAUSE_MS, longestIdle, runEnd } from './facts';
 import { counted, phaseGlyph, phaseProgress } from './lanes';
 
@@ -23,6 +23,11 @@ export function RunBar({ run, now, onPick, onOpenScript }: { run: RunView; now: 
         <span title={`Started at ${clock(run.startedAt)}`}><b>{duration(runEnd(run, now) - run.startedAt)}</b></span>
         <span><b>{run.toolCalls.toLocaleString('en-US')}</b> tools</span>
         {run.outTokens > 0 && <span class="fact-tokens"><b>{tokens(run.outTokens)}</b> tokens out</span>}
+        {run.costUsd !== undefined && (
+          <span class="fact-cost" title="What these tokens would cost at Anthropic's API list prices. Claude Code itself bills through your subscription.">
+            ≈ <b>{money(run.costUsd)}</b> est.
+          </span>
+        )}
         {run.failedCalls > 0 && (
           <span class="fact-failed" title={`${run.failedCalls.toLocaleString('en-US')} of ${run.toolCalls.toLocaleString('en-US')} tool calls failed. Agents usually recover from these; a failed agent shows on its lane.`}>
             <b>{run.failedCalls.toLocaleString('en-US')}</b> failed calls

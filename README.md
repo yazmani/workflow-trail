@@ -34,6 +34,7 @@
 
 - **Each agent is a lane on one timeline.** Each tool call is a block as wide as it took, coloured by kind, so slow and failed calls stand out.
 - **Click any call to inspect it.** Commands show their output, edits show as diffs, and files and search results are syntax-highlighted. File paths open in the editor.
+- **See roughly what it cost.** A dollar estimate of each run's tokens at API list prices — a yardstick, since Claude Code bills through your subscription.
 - **Copy a Markdown report** of a run for a pull request or a chat.
 
 ## Keep an eye on plan limits
