@@ -19,6 +19,11 @@ describe('pricing', () => {
 
   it('prices dated ids through their family', () => {
     expect(priceFor('claude-sonnet-4-5-20250929')).toEqual({ input: 3, output: 15 });
+    // Retired models normalize to keys without the trailing zero or reordered family.
+    expect(priceFor('claude-sonnet-4-20250514')).toEqual({ input: 3, output: 15 });
+    expect(priceFor('claude-opus-4-20250514')).toEqual({ input: 15, output: 75 });
+    expect(priceFor('claude-3-7-sonnet-20250219')).toEqual({ input: 3, output: 15 });
+    expect(priceFor('claude-3-sonnet-20240229')).toEqual({ input: 3, output: 15 });
     expect(priceFor('gpt-4')).toBeUndefined();
     expect(priceFor(undefined)).toBeUndefined();
   });
@@ -44,6 +49,14 @@ describe('pricing', () => {
     // Haiku 4.5: $1 in — 5-minute writes cost 1.25×, 1-hour writes 2×.
     expect(messageCost('claude-haiku-4-5', { input: 0, cacheRead: 0, cacheCreation5m: M, cacheCreation1h: 0, output: 0 })).toBeCloseTo(1.25, 10);
     expect(messageCost('claude-haiku-4-5', { input: 0, cacheRead: 0, cacheCreation5m: 0, cacheCreation1h: M, output: 0 })).toBeCloseTo(2, 10);
+  });
+
+  it('prices haiku 5.5 prompts above its threshold at the long-prompt rate', () => {
+    // Haiku 5.5: $0.10 in / $0.50 out at 100K prompt tokens or fewer, $0.50 / $2.50 above.
+    const short = { input: 100_000, cacheRead: 0, cacheCreation5m: 0, cacheCreation1h: 0, output: 0 };
+    const long = { input: 200_000, cacheRead: 0, cacheCreation5m: 0, cacheCreation1h: 0, output: 0 };
+    expect(messageCost('claude-haiku-5-5', short)).toBeCloseTo(0.01, 10);
+    expect(messageCost('claude-haiku-5-5', long)).toBeCloseTo(0.1, 10);
   });
 
   it('prices nothing for a model it does not know', () => {

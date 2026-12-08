@@ -524,9 +524,11 @@ export class Reader {
     const rev = (mark?.rev ?? 0) + 1;
     const run = assemble(false);
     run.rev = rev;
+    // Deleting before setting moves the entry to the back, so when the cap bites, the run
+    // rebuilt least recently leaves first rather than the one added longest ago.
+    this.views.delete(id);
     this.views.set(id, { rev, journalOffset, stateStamp, status: item.status, run });
     if (this.views.size > MAX_VIEWS) {
-      // Entries leave in insertion order, so the least recently rebuilt run goes first.
       const oldest = [...this.views.keys()].find((key) => key !== id);
       if (oldest) this.views.delete(oldest);
     }
