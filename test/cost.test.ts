@@ -25,24 +25,30 @@ describe('pricing', () => {
 
   it('prices input, output and cache tokens per million', () => {
     // Sonnet 5.5: $2 in, $10 out, $0.10 cache reads, writes at 1.25× input = $2.50.
-    expect(messageCost('claude-sonnet-5-5', { input: M, cacheRead: M, cacheCreation: M, output: M })).toBeCloseTo(14.6, 10);
+    expect(messageCost('claude-sonnet-5-5', { input: M, cacheRead: M, cacheCreation5m: M, cacheCreation1h: 0, output: M })).toBeCloseTo(14.6, 10);
   });
 
   it('falls back to 0.1× input for reads and 1.25× for writes when a model has no listed price', () => {
     // Haiku 4.5: $1 in, $5 out; reads 0.1, writes 1.25.
-    expect(messageCost('claude-haiku-4-5', { input: M, cacheRead: M, cacheCreation: 0, output: 100_000 })).toBeCloseTo(1.6, 10);
+    expect(messageCost('claude-haiku-4-5', { input: M, cacheRead: M, cacheCreation5m: 0, cacheCreation1h: 0, output: 100_000 })).toBeCloseTo(1.6, 10);
   });
 
   it('prices cache reads at the rate a model lists, not the default fraction', () => {
     // Fable 5.1: $10 in, reads $0.25 — the 0.1× default would charge $1, four times too much.
-    expect(messageCost('claude-fable-5-1', { input: M, cacheRead: M, cacheCreation: 0, output: 0 })).toBeCloseTo(10.25, 10);
+    expect(messageCost('claude-fable-5-1', { input: M, cacheRead: M, cacheCreation5m: 0, cacheCreation1h: 0, output: 0 })).toBeCloseTo(10.25, 10);
     // Fable 5 and Mythos 5 list reads at $1, the full 0.1× of their input rate.
-    expect(messageCost('claude-mythos-5', { input: M, cacheRead: M, cacheCreation: 0, output: 0 })).toBeCloseTo(11, 10);
+    expect(messageCost('claude-mythos-5', { input: M, cacheRead: M, cacheCreation5m: 0, cacheCreation1h: 0, output: 0 })).toBeCloseTo(11, 10);
+  });
+
+  it('prices cache writes at the rate their duration lists', () => {
+    // Haiku 4.5: $1 in — 5-minute writes cost 1.25×, 1-hour writes 2×.
+    expect(messageCost('claude-haiku-4-5', { input: 0, cacheRead: 0, cacheCreation5m: M, cacheCreation1h: 0, output: 0 })).toBeCloseTo(1.25, 10);
+    expect(messageCost('claude-haiku-4-5', { input: 0, cacheRead: 0, cacheCreation5m: 0, cacheCreation1h: M, output: 0 })).toBeCloseTo(2, 10);
   });
 
   it('prices nothing for a model it does not know', () => {
-    expect(messageCost('gpt-4', { input: M, cacheRead: 0, cacheCreation: 0, output: M })).toBeUndefined();
-    expect(messageCost(undefined, { input: M, cacheRead: 0, cacheCreation: 0, output: M })).toBeUndefined();
+    expect(messageCost('gpt-4', { input: M, cacheRead: 0, cacheCreation5m: 0, cacheCreation1h: 0, output: M })).toBeUndefined();
+    expect(messageCost(undefined, { input: M, cacheRead: 0, cacheCreation5m: 0, cacheCreation1h: 0, output: M })).toBeUndefined();
   });
 });
 
@@ -109,6 +115,55 @@ describe('TranscriptFollower cost', () => {
     const f = new TranscriptFollower(fileWith(lines(assistant('m1', haikuUsage, 'claude-haiku-4-5'))));
     await f.pull();
     expect(f.costPartial).toBe(false);
+  });
+
+  const synthetic = (at: number): string =>
+    JSON.stringify({
+      type: 'assistant',
+      timestamp: iso(at),
+      message: {
+        id: `syn-${at}`, role: 'assistant', model: '<synthetic>',
+        content: [{ type: 'text', text: 'API Error: Your computer went to sleep mid-response.' }],
+        usage: { input_tokens: 0, output_tokens: 0, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 0 } },
+      },
+    });
+
+  it('skips harness-side synthetic notices: not usage, not partial, not the context', async () => {
+    const f = new TranscriptFollower(fileWith(lines(
+      assistant('m1', haikuUsage, 'claude-haiku-4-5', 0),
+      synthetic(1),
+    )));
+    await f.pull();
+    expect(f.costUsd).toBeCloseTo(1.6, 10);
+    expect(f.costPartial).toBe(false);
+    expect(f.outTokens).toBe(100_000);
+    // A synthetic message's zero usage must not zero the agent's context.
+    expect(f.contextTokens).toBe(2 * M + 100_000);
+  });
+
+  it('keeps pricing model-less messages after a synthetic notice', async () => {
+    const f = new TranscriptFollower(fileWith(lines(
+      assistant('m1', haikuUsage, 'claude-haiku-4-5', 0),
+      synthetic(1),
+      assistant('m2', haikuUsage, undefined, 2),
+    )));
+    await f.pull();
+    expect(f.costUsd).toBeCloseTo(3.2, 10);
+    expect(f.costPartial).toBe(false);
+  });
+
+  it('prices cache writes by the duration transcripts split them into', async () => {
+    const f = new TranscriptFollower(fileWith(lines(JSON.stringify({
+      type: 'assistant',
+      timestamp: iso(0),
+      message: {
+        id: 'm1', role: 'assistant', model: 'claude-haiku-4-5', content: [],
+        usage: { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 300_000, cache_creation: { ephemeral_5m_input_tokens: 100_000, ephemeral_1h_input_tokens: 200_000 } },
+      },
+    }))));
+    await f.pull();
+    // 100k at 1.25× and 200k at 2× of the $1 input rate.
+    expect(f.costUsd).toBeCloseTo(0.525, 10);
   });
 
   it('starts over when the file is replaced', async () => {

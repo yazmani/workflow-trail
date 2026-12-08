@@ -221,20 +221,29 @@ export class TranscriptFollower {
     if (isObject(message) && isObject(message.usage)) {
       const u = message.usage as Record<string, number | undefined>;
       const model = typeof message.model === 'string' ? message.model : undefined;
-      if (model) this.lastModel = model;
-      if (typeof message.id === 'string') {
-        this.usageByMessage.set(message.id, {
-          usage: {
-            input: u.input_tokens ?? 0,
-            cacheCreation: u.cache_creation_input_tokens ?? 0,
-            cacheRead: u.cache_read_input_tokens ?? 0,
-            output: u.output_tokens ?? 0,
-          },
-          model,
-        });
+      // Harness-side notices ("Your computer went to sleep mid-response") are not API calls: their zero
+      // usage would mark every estimate partial and their model would poison the fallback. The text still
+      // folds into the trace; only the accounting is skipped.
+      if (model !== '<synthetic>') {
+        if (model) this.lastModel = model;
+        // Transcripts split cache writes by duration; without the split, the flat count is a 5-minute write.
+        const byTtl = isObject(u.cache_creation) ? (u.cache_creation as Record<string, number | undefined>) : undefined;
+        const written5m = byTtl ? (byTtl.ephemeral_5m_input_tokens ?? 0) : (u.cache_creation_input_tokens ?? 0);
+        const written1h = byTtl ? (byTtl.ephemeral_1h_input_tokens ?? 0) : 0;
+        if (typeof message.id === 'string') {
+          this.usageByMessage.set(message.id, {
+            usage: {
+              input: u.input_tokens ?? 0,
+              cacheCreation5m: written5m,
+              cacheCreation1h: written1h,
+              cacheRead: u.cache_read_input_tokens ?? 0,
+              output: u.output_tokens ?? 0,
+            },
+            model,
+          });
+        }
+        this.contextTokens = (u.input_tokens ?? 0) + written5m + written1h + (u.cache_read_input_tokens ?? 0) + (u.output_tokens ?? 0);
       }
-      this.contextTokens =
-        (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.output_tokens ?? 0);
     }
     for (const block of blocks(message)) {
       if (block.type === 'text' && typeof block.text === 'string' && block.text.trim()) {

@@ -58,7 +58,10 @@ export function priceFor(model: string | undefined): ModelPrice | undefined {
 
 export interface Usage {
   input: number;
-  cacheCreation: number;
+  /** Cache writes at the default 5-minute duration. */
+  cacheCreation5m: number;
+  /** Cache writes at the 1-hour duration. */
+  cacheCreation1h: number;
   cacheRead: number;
   output: number;
 }
@@ -75,8 +78,8 @@ export function messageCost(model: string | undefined, usage: Usage): number | u
   return (
     (usage.input * price.input +
       usage.cacheRead * read +
-      // Cache writes are priced at 1.25× the input rate for the default 5-minute duration.
-      usage.cacheCreation * price.input * 1.25 +
+      // Cache writes cost 1.25× the input rate for 5 minutes and 2× for an hour.
+      (usage.cacheCreation5m * 1.25 + usage.cacheCreation1h * 2) * price.input +
       usage.output * price.output) /
     millions
   );
