@@ -43,6 +43,12 @@ export class RunPanel implements vscode.Disposable {
     return this.panel ? this.currentRun : undefined;
   }
 
+  /** Forget what the panel has already shown, so the next push posts even at the same revision. */
+  private forgetShown(): void {
+    this.shownView = undefined;
+    this.shownTrace = undefined;
+  }
+
   async open(runId: string, agentId?: string): Promise<void> {
     this.host.opened(runId);
     this.currentAgent = null;
@@ -53,24 +59,21 @@ export class RunPanel implements vscode.Disposable {
       this.panel.reveal();
       this.host.changed();
       if (changed || agentId) {
-        this.shownView = undefined;
-        this.shownTrace = undefined;
+        this.forgetShown();
         await this.pushView(true);
       }
       return;
     }
     this.currentRun = runId;
     this.host.changed();
-    this.shownView = undefined;
-    this.shownTrace = undefined;
+    this.forgetShown();
     this.adopt(vscode.window.createWebviewPanel(RUN_VIEW, 'Workflow Trail', vscode.ViewColumn.Active, { enableScripts: true }));
   }
 
   /** Takes over a panel VS Code restored from the last session. */
   restore(restored: vscode.WebviewPanel, runId: string | undefined): void {
     this.currentRun = runId;
-    this.shownView = undefined;
-    this.shownTrace = undefined;
+    this.forgetShown();
     this.adopt(restored);
   }
 

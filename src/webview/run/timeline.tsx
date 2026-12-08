@@ -266,7 +266,7 @@ export function Timeline({ run, now, agentId, stepId, onToggleAgent, onCall }: {
             <button aria-label="Zoom in" disabled={shown <= MIN_WINDOW_MS} onClick={() => setShown(shown / 2, view.from + shown / 2)}>+</button>
           </span>
         </div>
-        <Minimap agents={agents} place={scale.place} view={[viewA, viewB]} canPan={zoomed} onPan={panTo} />
+        <Minimap agents={agents} place={scale.place} start={start} end={end} rev={run.rev} view={[viewA, viewB]} canPan={zoomed} onPan={panTo} />
         <span class="row-tail">
           {zoomed && <button class="linkish" onClick={() => { setWindowChoice(null); setAnchor(null); }}>Fit</button>}
         </span>

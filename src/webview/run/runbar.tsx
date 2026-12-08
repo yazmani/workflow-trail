@@ -24,8 +24,13 @@ export function RunBar({ run, now, onPick, onOpenScript }: { run: RunView; now: 
         <span><b>{run.toolCalls.toLocaleString('en-US')}</b> tools</span>
         {run.outTokens > 0 && <span class="fact-tokens"><b>{tokens(run.outTokens)}</b> tokens out</span>}
         {run.costUsd !== undefined && (
-          <span class="fact-cost" title="What these tokens would cost at Anthropic's API list prices. Claude Code itself bills through your subscription.">
-            ≈ <b>{money(run.costUsd)}</b> est.
+          <span
+            class="fact-cost"
+            title={run.costPartial
+              ? "What these tokens would cost at Anthropic's API list prices. Some agents use models we cannot price, so this is a floor, not the whole run. Claude Code itself bills through your subscription."
+              : "What these tokens would cost at Anthropic's API list prices. Claude Code itself bills through your subscription."}
+          >
+            ≈ <b>{money(run.costUsd)}</b>{run.costPartial ? '+' : ''} est.
           </span>
         )}
         {run.failedCalls > 0 && (

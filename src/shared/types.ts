@@ -91,6 +91,8 @@ export interface AgentSummary {
   outTokens: number;
   /** What its tokens would cost at API prices, when its transcripts name a priced model. */
   costUsd?: number;
+  /** True when some of its usage could not be priced, so costUsd covers less than all of it. */
+  costPartial?: boolean;
   failedCalls: number;
   tally: Tally;
   calls: CallMark[];
@@ -165,6 +167,8 @@ export interface RunView extends RunListItem {
   outTokens: number;
   /** What the run's tokens would cost at API prices, summed over its agents. */
   costUsd?: number;
+  /** True when some agent's usage could not be priced, so costUsd is a floor rather than the whole run. */
+  costPartial?: boolean;
   endedAt?: number;
   /** When agents started again after the saved final state was written: the run was resumed. */
   resumedAt?: number;
