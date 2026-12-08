@@ -35,6 +35,7 @@ export function activate(context: vscode.ExtensionContext): { runs: () => RunLis
   let runs: RunListItem[] = [];
   let loaded = false;
   let listedAt = 0;
+  let listError: string | undefined;
   const lastStatus = new Map<string, RunListItem['status']>();
   const isLive = (): boolean => runs.some((r) => r.status === 'running');
 
@@ -68,7 +69,7 @@ export function activate(context: vscode.ExtensionContext): { runs: () => RunLis
   const pushSidebar = (): void =>
     sidebar.post({
       type: 'state',
-      state: { quota: limits.state(), seen: seen(), runs, pinned: pinned(), shownRun: panel.openRun, claudeDir: claudeDir(), notify: notifyMode(), loaded, at: listedAt },
+      state: { quota: limits.state(), seen: seen(), runs, pinned: pinned(), shownRun: panel.openRun, claudeDir: claudeDir(), notify: notifyMode(), loaded, error: listError, at: listedAt },
     });
 
   let listTick: NodeJS.Timeout | undefined;
@@ -81,6 +82,16 @@ export function activate(context: vscode.ExtensionContext): { runs: () => RunLis
     try {
       const before = new Set(runs.filter((r) => r.status === 'running').map((r) => r.id));
       runs = await client.call<RunListItem[]>('list', []);
+      // The reader treats a missing or unreadable folder as "no runs"; say so instead, so the sidebar can point at the setting.
+      const dir = claudeDir();
+      try {
+        fs.readdirSync(dir);
+        listError = undefined;
+      } catch (error) {
+        listError = (error as NodeJS.ErrnoException).code === 'ENOENT'
+          ? `There is no Claude folder at ${dir}.`
+          : `The Claude folder at ${dir} could not be read.`;
+      }
       if (loaded) {
         announceEnded(lastStatus, runs, notifyMode(), {
           open: (id) => void panel.open(id),
@@ -100,6 +111,9 @@ export function activate(context: vscode.ExtensionContext): { runs: () => RunLis
       showStatus();
     } catch (error) {
       console.error('Workflow Trail: could not list runs', error);
+      listError = error instanceof Error && error.message ? `Could not read the run list: ${error.message}` : 'Could not read the run list.';
+      pushSidebar();
+      scheduleList(false);
     }
   };
 
@@ -121,7 +135,10 @@ export function activate(context: vscode.ExtensionContext): { runs: () => RunLis
         return;
       case 'copyReport': {
         const view = await client.call<RunView | undefined>('view', [runId]);
-        if (!view) return;
+        if (!view) {
+          void vscode.window.showInformationMessage('This run is no longer on disk.');
+          return;
+        }
         await vscode.env.clipboard.writeText(reportMarkdown(view));
         void vscode.window.setStatusBarMessage(`$(check) Report for ${view.name} copied as Markdown`, 3000);
         return;

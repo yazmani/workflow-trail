@@ -89,6 +89,8 @@ export interface AgentSummary {
   endedAt?: number;
   toolCalls: number;
   outTokens: number;
+  /** What its tokens would cost at API prices, when its transcripts name a priced model. */
+  costUsd?: number;
   failedCalls: number;
   tally: Tally;
   calls: CallMark[];
@@ -161,6 +163,8 @@ export interface RunView extends RunListItem {
   toolCalls: number;
   failedCalls: number;
   outTokens: number;
+  /** What the run's tokens would cost at API prices, summed over its agents. */
+  costUsd?: number;
   endedAt?: number;
   /** When agents started again after the saved final state was written: the run was resumed. */
   resumedAt?: number;
@@ -262,6 +266,8 @@ export interface SidebarState {
   claudeDir: string;
   notify: NotifyMode;
   loaded: boolean;
+  /** Set when the run list could not be read: what went wrong, in plain words. */
+  error?: string;
   at: number;
 }
 

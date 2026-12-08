@@ -1,5 +1,5 @@
 import type { RunView } from '../shared/types';
-import { duration, tokens } from '../webview/ui/format';
+import { duration, money, tokens } from '../webview/ui/format';
 
 const STATUS: Record<RunView['status'], string> = {
   running: 'Running',
@@ -23,6 +23,7 @@ export function reportMarkdown(run: RunView, now = Date.now()): string {
     `${agents.length} ${agents.length === 1 ? 'agent' : 'agents'}${failed ? ` (${failed} failed)` : ''}`,
     run.toolCalls ? `${run.toolCalls.toLocaleString('en-US')} tool calls` : '',
     run.outTokens ? `${tokens(run.outTokens)} tokens out` : '',
+    run.costUsd !== undefined ? `≈ ${money(run.costUsd)} at API prices` : '',
   ].filter(Boolean);
   const out: string[] = [`## ${run.name} · ${STATUS[run.status]}`, '', facts.join(' · ')];
   if (run.summary) out.push('', `> ${run.summary}`);

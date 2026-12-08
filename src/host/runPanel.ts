@@ -166,7 +166,12 @@ export class RunPanel implements vscode.Disposable {
         if (message.agentId) await this.pushTrace(message.runId, message.agentId);
         return;
       case 'step': {
-        const detail = await this.client.call<StepDetail | undefined>('step', [message.runId, message.agentId, message.stepId]);
+        let detail: StepDetail | undefined;
+        try {
+          detail = await this.client.call<StepDetail | undefined>('step', [message.runId, message.agentId, message.stepId]);
+        } catch {
+          // The webview waits on this reqId; answer it with a missing detail rather than let the request hang.
+        }
         this.post({
           type: 'step',
           reqId: message.reqId,

@@ -2,7 +2,7 @@
 import { render } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { SidebarState, ToSidebar } from '../../shared/types';
-import { Empty, Footer, Section, Segmented, Skeleton } from './chrome';
+import { Empty, Footer, Problem, Section, Segmented, Skeleton } from './chrome';
 import { Icon } from './icons';
 import { PlanLimits, QuotaFreshness, QuotaInvite } from './limits';
 import { LiveCard } from './live';
@@ -90,6 +90,7 @@ function App() {
   );
 
   if (!state) return <Skeleton />;
+  if (state.error && runs.length === 0) return <Problem error={state.error} claudeDir={state.claudeDir} />;
   if (state.loaded && runs.length === 0) return <Empty claudeDir={state.claudeDir} />;
 
   const live = shown.filter(isLive);
@@ -163,6 +164,7 @@ function App() {
       </header>
 
       <div class="scroll">
+        {state.error && <p class="side-error" role="alert">{state.error} Showing the last list that worked.</p>}
         {live.length > 0 && (
           <Section id="live" title="Running now" count={live.length} open={open('live')} onToggle={toggle} accent>
             {live.map((run) => <LiveCard run={run} now={now} shown={state.shownRun === run.id} quota={state.quota} />)}

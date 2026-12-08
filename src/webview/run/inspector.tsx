@@ -5,7 +5,7 @@ import { langFor, parseNumbered } from '../ui/code';
 import { CodeBlock, CommandBlock, FileContent, WrapContext, type OpenFile } from './calls/code';
 import { EditView } from './calls/diff';
 import { OutputView } from './calls/output';
-import { clockSeconds, duration, preciseDuration, tokens } from '../ui/format';
+import { clockSeconds, duration, money, preciseDuration, tokens } from '../ui/format';
 import { KindIcon, STATUS_WORDS, StatusGlyph } from '../ui/icons';
 import { Markdown } from '../ui/markdown';
 import { Legend } from './lanes';
@@ -369,6 +369,7 @@ export function Inspector({ agent, attempts, trace, now, stepId, load, openFile,
         <span class="ins-facts num">
           {agent.outTokens > 0 && <span>{tokens(agent.outTokens)} out</span>}
           {(mine?.contextTokens ?? 0) > 0 && <span>{tokens(mine!.contextTokens)} in context</span>}
+          {agent.costUsd !== undefined && <span title="What this agent's tokens would cost at API list prices">≈ {money(agent.costUsd)}</span>}
           {agent.model && <span>{agent.model}</span>}
           {agent.worktree && <span class="tag">own worktree</span>}
         </span>

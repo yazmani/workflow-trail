@@ -1,5 +1,6 @@
 import { promises as fs } from 'node:fs';
 import type { AgentTrace, CallMark, StepDetail, StepImage, StepItem, Tally, TraceItem } from '../shared/types';
+import { type Usage, messageCost } from './cost';
 import { describeTool } from './tools';
 
 const CHUNK_BYTES = 1 << 20;
@@ -94,13 +95,20 @@ function resultText(content: unknown): { text: string; images: StepImage[]; trun
 const SKIP_PREFIX = Buffer.from('{"type":"api-request');
 const ATTACHMENT = Buffer.from('"attachment":{');
 
+interface MessageUsage {
+  usage: Usage;
+  model?: string;
+}
+
 /** Follows one append-only transcript and folds it into a trace without keeping raw lines. */
 export class TranscriptFollower {
   private offset = 0;
   private inode = 0;
   private items: (StepRecord | TraceItem)[] = [];
   private steps = new Map<string, StepRecord>();
-  private tokensByMessage = new Map<string, number>();
+  /** Per assistant message id, so a message split across lines is counted once. */
+  private usageByMessage = new Map<string, MessageUsage>();
+  private lastModel: string | undefined;
   prompt?: string;
   cwd?: string;
   version = 0;
@@ -155,7 +163,8 @@ export class TranscriptFollower {
     this.offset = 0;
     this.items = [];
     this.steps.clear();
-    this.tokensByMessage.clear();
+    this.usageByMessage.clear();
+    this.lastModel = undefined;
     this.prompt = undefined;
     this.thinkingMs = 0;
     this.contextTokens = 0;
@@ -211,7 +220,19 @@ export class TranscriptFollower {
     if (typeof event.thinkingDurationMs === 'number') this.thinkingMs += event.thinkingDurationMs;
     if (isObject(message) && isObject(message.usage)) {
       const u = message.usage as Record<string, number | undefined>;
-      if (typeof message.id === 'string') this.tokensByMessage.set(message.id, u.output_tokens ?? 0);
+      const model = typeof message.model === 'string' ? message.model : undefined;
+      if (model) this.lastModel = model;
+      if (typeof message.id === 'string') {
+        this.usageByMessage.set(message.id, {
+          usage: {
+            input: u.input_tokens ?? 0,
+            cacheCreation: u.cache_creation_input_tokens ?? 0,
+            cacheRead: u.cache_read_input_tokens ?? 0,
+            output: u.output_tokens ?? 0,
+          },
+          model,
+        });
+      }
       this.contextTokens =
         (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.output_tokens ?? 0);
     }
@@ -240,7 +261,17 @@ export class TranscriptFollower {
 
   get outTokens(): number {
     let total = 0;
-    for (const n of this.tokensByMessage.values()) total += n;
+    for (const { usage } of this.usageByMessage.values()) total += usage.output;
+    return total;
+  }
+
+  /** What the read messages would cost at API prices, or undefined when no message names a priced model. */
+  get costUsd(): number | undefined {
+    let total: number | undefined;
+    for (const { usage, model } of this.usageByMessage.values()) {
+      const cost = messageCost(model ?? this.lastModel, usage);
+      if (cost !== undefined) total = (total ?? 0) + cost;
+    }
     return total;
   }
 

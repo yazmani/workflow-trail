@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- A rough dollar estimate of what a run's tokens would cost at Anthropic API list prices, on the run bar,
+  the summary, each agent and the copied report. Claude Code bills through your subscription; this is a yardstick.
+- When the run list can't be read — a missing Claude folder, or a failed read — the sidebar says why
+  instead of showing nothing, and keeps trying.
+- Tool-call blocks on the timeline are keyboard-navigable: Tab reaches each lane, arrow keys walk its
+  calls, Enter opens one.
 - Live refreshes do far less work when nothing has moved: the run journal is read only as it grows,
   an unchanged run view is never rebuilt or re-sent, and a selected agent's trace is only sent when it changes.
 - The timeline scans only the calls that can appear on screen, so long runs stay smooth while a run is live.

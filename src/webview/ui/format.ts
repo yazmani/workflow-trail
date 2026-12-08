@@ -19,6 +19,13 @@ export function tokens(n: number): string {
   return `${(n / 1_000_000).toFixed(1)}M`;
 }
 
+/** A rough dollar figure: $0.42, $3.1, $123. */
+export function money(n: number): string {
+  if (n >= 100) return `$${Math.round(n).toLocaleString('en-US')}`;
+  if (n >= 10) return `$${n.toFixed(1)}`;
+  return `$${n.toFixed(2)}`;
+}
+
 export const clock = (at: number): string =>
   new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
 

@@ -3,12 +3,14 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { runTests } from '@vscode/test-electron';
 
 // Set when launched from inside VS Code; it would make the test window start as plain Node.
 delete process.env.ELECTRON_RUN_AS_NODE;
 
-const root = path.dirname(path.dirname(path.dirname(new URL(import.meta.url).pathname)));
+// fileURLToPath, not .pathname: on Windows a pathname keeps the leading slash and breaks paths with spaces.
+const root = path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
 const scratch = mkdtempSync(path.join(tmpdir(), 'workflow-trail-host-'));
 try {
   await runTests({

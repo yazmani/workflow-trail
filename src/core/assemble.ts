@@ -58,6 +58,7 @@ export function assembleRun(
   let toolCalls = 0;
   let failedCalls = 0;
   let outTokens = 0;
+  let costUsd: number | undefined;
   let earliest = state?.startTime ?? item.startedAt;
   let latest = 0;
 
@@ -80,6 +81,8 @@ export function assembleRun(
     const agentTally = follower?.tally() ?? {};
     const tools = follower?.allSteps.length ?? entry?.toolCalls ?? 0;
     const tokens = follower?.outTokens ?? 0;
+    const cost = follower?.costUsd;
+    if (cost !== undefined) costUsd = (costUsd ?? 0) + cost;
     for (const [kind, n] of Object.entries(agentTally)) tally[kind as keyof Tally] = (tally[kind as keyof Tally] ?? 0) + (n ?? 0);
     toolCalls += tools;
     failedCalls += follower?.failedCalls ?? 0;
@@ -111,6 +114,7 @@ export function assembleRun(
       endedAt,
       toolCalls: tools,
       outTokens: tokens,
+      costUsd: cost,
       failedCalls: follower?.failedCalls ?? 0,
       attempt: attemptOf.get(id) ?? 1,
       replacedBy: replacedBy.get(id),
@@ -144,6 +148,7 @@ export function assembleRun(
     toolCalls,
     failedCalls,
     outTokens,
+    costUsd,
     endedAt: item.status === 'running' ? undefined : durationEnd,
     resumedAt,
     insights: insightsOf(everyone, open),
