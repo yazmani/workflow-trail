@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.4
 
 - A rough dollar estimate of what a run's tokens would cost at Anthropic API list prices, on the run bar,
   the summary, each agent and the copied report. Claude Code bills through your subscription; this is a yardstick.
@@ -14,9 +14,6 @@
   an unchanged run view is never rebuilt or re-sent, and a selected agent's trace is only sent when it changes.
 - The timeline scans only the calls that can appear on screen, so long runs stay smooth while a run is live.
 - The minimap redraws only when the picture changes: a new revision of the run, or a time scale that moved.
-
-## 0.6.4
-
 - Windows paths in transcripts are shortened, resolved and opened correctly.
 - The data folder defaults to `CLAUDE_CONFIG_DIR` when it is set.
 - Clearer Marketplace description and tags.
