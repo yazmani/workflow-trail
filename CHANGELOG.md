@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: copying a live run's report while its panel refreshed could count new journal entries twice,
+  showing an agent as retried by itself and hiding its lane, and could list a call twice in the inspector.
+- Fixed: closing the inspector and selecting the same agent again left it stuck on "Loading this agent's steps…".
+
 ## 0.6.4
 
 - A rough dollar estimate of what a run's tokens would cost at Anthropic API list prices, on the run bar,

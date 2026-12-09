@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { agentStatus, outcomeLine, runStatusOf, verdictOf } from '../src/core/outcome';
 import { Reader } from '../src/core/reader';
 import { parseScriptMeta } from '../src/core/script';
-import type { AgentSummary, RunView } from '../src/shared/types';
+import type { AgentSummary, RunView, StepItem } from '../src/shared/types';
 import { lines, registerSession, T0, tempDir, toolCall, toolResult, userPrompt, writeRun } from './fixture';
 
 const DEAD_PID = 2 ** 22 + 12345;
@@ -218,6 +218,33 @@ describe('Reader', () => {
     const [old, latest] = agentsOf((await new Reader(dir).view('wf_attempts'))!);
     expect(old).toMatchObject({ attempt: 1, replacedBy: 'new' });
     expect(latest).toMatchObject({ attempt: 2, replacedBy: undefined });
+  });
+
+  it('reads a grown journal once when two reads overlap', async () => {
+    registerSession(dir, process.pid);
+    writeRun(dir, {
+      id: 'wf_overlap',
+      journal: [{ type: 'started', key: 'k1', agentId: 'a1', label: 'one', phase: 'P' }],
+      transcripts: { a1: lines(userPrompt('Go'), toolCall('t1', 'Read', { file_path: '/repo/a' }, 1), toolResult('t1', 'contents', 2)) },
+    });
+    const runDir = path.join(dir, 'projects', '-repo', 'session-1', 'subagents', 'workflows', 'wf_overlap');
+    const reader = new Reader(dir);
+    await reader.view('wf_overlap');
+    await reader.trace('wf_overlap', 'a1');
+
+    appendFileSync(path.join(runDir, 'journal.jsonl'), `${JSON.stringify({ type: 'started', key: 'k2', agentId: 'a2', label: 'two', phase: 'P' })}\n`);
+    appendFileSync(path.join(runDir, 'agent-a1.jsonl'), lines(toolCall('t2', 'Read', { file_path: '/repo/b' }, 3), toolResult('t2', 'more', 4)));
+    // A panel tick, a report copy and a click on the agent, all in flight at once.
+    await Promise.all([reader.view('wf_overlap'), reader.view('wf_overlap'), reader.list(), reader.trace('wf_overlap', 'a1')]);
+
+    const agents = agentsOf((await reader.view('wf_overlap'))!);
+    expect(agents.map((a) => [a.id, a.status, a.attempt, a.replacedBy])).toEqual([
+      ['a1', 'running', 1, undefined],
+      ['a2', 'running', 1, undefined],
+    ]);
+    expect((await reader.list())[0]?.retries).toBe(0);
+    const steps = (await reader.trace('wf_overlap', 'a1'))?.items.filter((i): i is StepItem => i.t === 'step') ?? [];
+    expect(steps.map((s) => s.id)).toEqual(['t1', 't2']);
   });
 
   it('stops trusting a saved final state once agents start again after it: the run was resumed', async () => {

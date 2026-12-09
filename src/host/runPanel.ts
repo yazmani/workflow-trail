@@ -166,6 +166,9 @@ export class RunPanel implements vscode.Disposable {
         return;
       case 'trace':
         this.currentAgent = message.agentId;
+        // The webview asks only when it holds no trace for this agent, such as after the agent was
+        // deselected and picked again, so this one is sent even if its version was sent before.
+        this.shownTrace = undefined;
         if (message.agentId) await this.pushTrace(message.runId, message.agentId);
         return;
       case 'step': {

@@ -47,6 +47,17 @@ describe('TranscriptFollower', () => {
     expect(f.contextTokens).toBe(112);
   });
 
+  it('folds appended lines once when two pulls overlap', async () => {
+    const file = fileWith(lines(userPrompt('Go'), toolCall('t1', 'Bash', { command: 'a' }, 1), toolResult('t1', 'done', 2)));
+    const f = new TranscriptFollower(file);
+    await f.pull();
+    appendFileSync(file, lines(toolCall('t2', 'Bash', { command: 'b' }, 3), toolResult('t2', 'done', 4)));
+    const pulled = await Promise.all([f.pull(), f.pull()]);
+    expect(pulled).toContain(true);
+    expect(steps(f).map((s) => s.id)).toEqual(['t1', 't2']);
+    expect(f.tally()).toEqual({ command: 2 });
+  });
+
   it('ends up the same when read in pieces, including a half-written last line', async () => {
     const all = [
       userPrompt('Go'),

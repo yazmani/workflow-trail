@@ -89,9 +89,10 @@ function App() {
     setTrace(null);
   }, []);
   const pickAgent = useCallback((id: string) => {
+    // Picking the agent already shown asks for nothing new, so its trace must stay.
+    if (agentIdRef.current !== id) setTrace(null);
     setAgentId(id);
     setStepId(null);
-    setTrace(null);
   }, []);
   const pickCall = useCallback((id: string, step: string) => {
     if (agentIdRef.current !== id) setTrace(null);
