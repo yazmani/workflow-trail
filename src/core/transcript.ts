@@ -117,10 +117,22 @@ export class TranscriptFollower {
   firstAt = 0;
   lastAt = 0;
 
+  /** The latest pull, which the next one waits for. */
+  private pulling: Promise<boolean> | undefined;
+
   constructor(readonly file: string) {}
 
-  /** Reads what was appended since the last pull. Returns whether anything new was folded in. */
-  async pull(): Promise<boolean> {
+  /**
+   * Reads what was appended since the last pull. Returns whether anything new was folded in.
+   * Pulls wait their turn: two at once would both read from the same offset and fold the same lines twice.
+   */
+  pull(): Promise<boolean> {
+    const next = (): Promise<boolean> => this.readAppended();
+    this.pulling = this.pulling ? this.pulling.then(next, next) : next();
+    return this.pulling;
+  }
+
+  private async readAppended(): Promise<boolean> {
     let handle: fs.FileHandle;
     try {
       handle = await fs.open(this.file, 'r');

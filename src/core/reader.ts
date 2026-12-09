@@ -54,6 +54,8 @@ export class Reader {
   private extrasCache = new Map<string, { key: string; extras: Extras }>();
   /** Per journal file: how far it has been read and the entries parsed so far. Journals are append-only. */
   private journals = new Map<string, { inode: number; offset: number; entries: JournalEntry[] }>();
+  /** Per journal file: the latest read, which the next one waits for. */
+  private journalReads = new Map<string, Promise<JournalEntry[]>>();
   private views = new Map<string, ViewMark>();
   /** Per session transcript: how far it has been read for launch records, and what was found. */
   private launchScans = new Map<string, { size: number; launches: Map<string, Launch> }>();
@@ -125,10 +127,22 @@ export class Reader {
     return (await mtime(journal)) > (await mtime(location.stateFile)) + RESUME_GRACE_MS;
   }
 
-  /** The journal parsed so far, reading only what was appended since the last look. */
-  private async readJournal(location: RunLocation): Promise<JournalEntry[]> {
+  /**
+   * The journal parsed so far, reading only what was appended since the last look.
+   * The worker serves requests side by side, so reads of one file wait their turn: two at once would
+   * both start from the same offset and add the same entries to the cache twice.
+   */
+  private readJournal(location: RunLocation): Promise<JournalEntry[]> {
     const file = journalFileOf(location);
-    if (!file) return [];
+    if (!file) return Promise.resolve([]);
+    const next = (): Promise<JournalEntry[]> => this.readJournalFile(file);
+    const previous = this.journalReads.get(file);
+    const read = previous ? previous.then(next, next) : next();
+    this.journalReads.set(file, read);
+    return read;
+  }
+
+  private async readJournalFile(file: string): Promise<JournalEntry[]> {
     let stat: Awaited<ReturnType<typeof fs.stat>>;
     try {
       stat = await fs.stat(file);
