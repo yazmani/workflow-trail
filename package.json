@@ -2,7 +2,7 @@
   "name": "workflow-trail",
   "displayName": "Workflow Trail for Claude Code",
   "description": "See what your Claude Code workflows and subagents are doing: live progress, a timeline of every tool call, diffs, plan usage limits and run reports.",
-  "version": "0.6.4",
+  "version": "0.6.5",
   "private": true,
   "publisher": "yazmani",
   "license": "MIT",

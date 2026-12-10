@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.5
 
 - Fixed: copying a live run's report while its panel refreshed could count new journal entries twice,
   showing an agent as retried by itself and hiding its lane, and could list a call twice in the inspector.
