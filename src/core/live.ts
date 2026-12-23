@@ -7,6 +7,20 @@ const time = (v: unknown): number => {
   return Number.isNaN(n) ? 0 : n;
 };
 
+const MAX_SAID = 240;
+
+/** What an agent wrote between two calls, as one plain line: the reader wants the sentence, not its markdown. */
+export function saidLine(text: string): string | undefined {
+  const plain = text
+    .replace(/```[\s\S]*?(?:```|$)/g, ' ')
+    .replace(/^\s*(?:#{1,6}|[-*>]|\d+\.)\s+/gm, '')
+    .replace(/\*\*|`/g, '')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return plain.length > MAX_SAID ? `${plain.slice(0, MAX_SAID - 1)}…` : plain || undefined;
+}
+
 /**
  * What an agent is doing now, from the tail of its transcript: the last call still waiting for its result,
  * or thinking since the last thing it heard back. The first line of a tail is usually cut and is skipped.
@@ -15,6 +29,7 @@ export function liveCallFromTail(text: string, agentId: string, agent: string, c
   let open: { id: string; kind: Kind; title: string; at: number } | undefined;
   let last: { kind: Kind; title: string } | undefined;
   let lastAt = 0;
+  let said: string | undefined;
   for (const line of text.split('\n')) {
     if (!line.startsWith('{"') || line.startsWith('{"type":"api-request')) continue;
     let entry: Record<string, unknown>;
@@ -29,6 +44,7 @@ export function liveCallFromTail(text: string, agentId: string, agent: string, c
     if (entry.type === 'assistant') {
       if (at) lastAt = at;
       for (const block of content) {
+        if (block.type === 'text' && typeof block.text === 'string') said = saidLine(block.text) ?? said;
         if (block.type !== 'tool_use' || typeof block.id !== 'string') continue;
         const step = describeTool(String(block.name ?? ''), isObject(block.input) ? block.input : {}, cwd);
         open = { id: block.id, kind: step.kind, title: step.title, at };
@@ -41,10 +57,11 @@ export function liveCallFromTail(text: string, agentId: string, agent: string, c
       }
     }
   }
-  if (open) return { agentId, agent, kind: open.kind, title: open.title, since: open.at || lastAt, thinking: false };
+  const words = said ? { said } : {};
+  if (open) return { agentId, agent, kind: open.kind, title: open.title, since: open.at || lastAt, thinking: false, ...words };
   if (!lastAt) return undefined;
   // Thinking: the title names the last call.
-  return { agentId, agent, kind: last?.kind ?? 'other', title: last?.title ?? 'Thinking', since: lastAt, thinking: true };
+  return { agentId, agent, kind: last?.kind ?? 'other', title: last?.title ?? 'Thinking', since: lastAt, thinking: true, ...words };
 }
 
 const LIMIT = /hit your ([\w -]{1,30}?)limit(?:[^"\n]{0,6}?(resets [^"\n·\\]{1,60}))?/i;

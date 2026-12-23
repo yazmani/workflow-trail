@@ -58,6 +58,7 @@ export interface AgentFacts {
   supersededByRetry: boolean;
   journalResult: boolean;
   journalFailed: boolean;
+  journalStopped?: boolean;
   progressState?: string;
   cached?: boolean;
 }
@@ -66,7 +67,7 @@ export function agentStatus(facts: AgentFacts, runStatus: RunStatus): AgentStatu
   if (facts.journalResult || facts.progressState === 'done') return facts.cached ? 'reused' : 'done';
   if (facts.supersededByRetry) return 'retried';
   if (facts.journalFailed || facts.progressState === 'error') return 'failed';
-  return runStatus === 'running' ? 'running' : 'stopped';
+  return runStatus === 'running' && !facts.journalStopped ? 'running' : 'stopped';
 }
 
 /** Agents that start after the final state was saved mean the run was resumed, so that state no longer describes it. */

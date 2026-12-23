@@ -1,14 +1,14 @@
 /** The Runs sidebar: lays out its sections and keeps the state the host sends. */
 import { render } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { SidebarState, ToSidebar } from '../../shared/types';
+import { isSubagents, type SidebarState, type ToSidebar } from '../../shared/types';
 import { Empty, Footer, Problem, Section, Segmented, Skeleton } from './chrome';
 import { Icon } from './icons';
 import { PlanLimits, QuotaFreshness, QuotaInvite } from './limits';
 import { LiveCard } from './live';
 import { filterRuns, isLive, needsLook, type Range } from './model';
 import { OverviewPanel } from './overview';
-import { AttentionSection, RunList } from './runs';
+import { AttentionSection, RunList, SubagentSection } from './runs';
 import { act, DEFAULTS, Saved, send, vscode } from './vscode';
 import '../ui/fonts.css';
 import './sidebar.css';
@@ -95,6 +95,9 @@ function App() {
 
   const live = shown.filter(isLive);
   const settled = shown.filter((r) => !isLive(r));
+  // Workflows alone make up the overview: subagents come by the dozen and would drown them.
+  const workflows = runs.filter((r) => !isSubagents(r));
+  const expand = (id: string): void => patch({ expanded: ui.expanded === id ? undefined : id });
   const narrowed = Boolean(ui.query || ui.project || ui.window || ui.filter !== 'all');
   const toggle = (key: string): void =>
     patch({ collapsed: ui.collapsed.includes(key) ? ui.collapsed.filter((k) => k !== key) : [...ui.collapsed, key] });
@@ -179,26 +182,38 @@ function App() {
           </Section>
         )}
 
-        {!narrowed && (
+        {!narrowed && workflows.length > 0 && (
           <Section id="overview" title="Overview" open={open('overview')} onToggle={toggle}
             extra={<Segmented value={ui.range} options={['24h', '7d', '30d']} onChange={(range) => patch({ range: range as Range })} />}>
-            <OverviewPanel runs={runs} range={ui.range} now={now}
+            <OverviewPanel runs={workflows} range={ui.range} now={now}
               onBucket={(b, label) => patch({ window: [b.from, b.to], windowLabel: label })}
               onProject={(project) => patch({ project })} />
           </Section>
         )}
 
-        {!narrowed && <AttentionSection runs={runs} now={now} seen={state.seen} open={open('attention')} onToggle={toggle} />}
+        {!narrowed && <AttentionSection runs={workflows} now={now} seen={state.seen} open={open('attention')} onToggle={toggle} />}
 
         {ui.filter !== 'live' && (
+          <SubagentSection
+            groups={settled.filter(isSubagents)}
+            pinned={pinned}
+            now={now}
+            shownRun={state.shownRun}
+            expanded={ui.expanded}
+            onExpand={expand}
+            open={open('subagents')}
+            onToggle={toggle}
+          />
+        )}
+        {ui.filter !== 'live' && (
           <RunList
-            runs={settled}
+            runs={settled.filter((r) => !isSubagents(r))}
             pinned={pinned}
             grouping={ui.grouping}
             now={now}
             shownRun={state.shownRun}
             expanded={ui.expanded}
-            onExpand={(id) => patch({ expanded: ui.expanded === id ? undefined : id })}
+            onExpand={expand}
             collapsed={ui.collapsed}
             onToggle={toggle}
             showPinnedGroup={ui.filter === 'all'}

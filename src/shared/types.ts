@@ -8,6 +8,8 @@ export type AgentStatus = 'running' | 'done' | 'reused' | 'failed' | 'stopped' |
 
 export interface RunListItem {
   id: string;
+  /** A workflow run, unless it is a group of subagents one message in a session started. */
+  kind?: 'subagents';
   name: string;
   summary: string;
   project: string;
@@ -34,6 +36,9 @@ export interface RunListItem {
   /** What each working agent is doing right now. Running runs only. */
   live?: LiveCall[];
 }
+
+/** Whether this is a group of subagents a session started itself, rather than a workflow run. */
+export const isSubagents = (run: Pick<RunListItem, 'kind'>): boolean => run.kind === 'subagents';
 
 export interface PhaseCount {
   title: string;
@@ -62,6 +67,8 @@ export interface LiveCall {
   /** When the call started, or when the agent started thinking. */
   since: number;
   thinking: boolean;
+  /** What the agent last wrote about its work, when it wrote anything. */
+  said?: string;
 }
 
 /** One tool call on an agent's lane. Its width on the chart comes from how long it took. */
@@ -102,6 +109,8 @@ export interface AgentSummary {
   replacedBy?: string;
   /** Plain words for what it is doing now, or how it ended. */
   line?: string;
+  /** While it works: what it last wrote about its work. */
+  said?: string;
   lineKind?: Kind;
   verdict?: Verdict;
   error?: string;

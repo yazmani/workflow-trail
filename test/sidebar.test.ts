@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { limitFrom, liveCallFromTail } from '../src/core/live';
+import { limitFrom, liveCallFromTail, saidLine } from '../src/core/live';
 import type { RunListItem } from '../src/shared/types';
 import { activity, attention, filterRuns, groupByTime, limitResetAt, needsLook, overview, timeMap } from '../src/webview/sidebar/model';
 import { lines, T0, toolCall, toolResult } from './fixture';
@@ -31,6 +31,13 @@ describe('liveCallFromTail', () => {
   it('says what an agent did last while it thinks', () => {
     const tail = lines(toolCall('t1', 'Edit', { file_path: '/repo/a.ts', old_string: 'a', new_string: 'b' }, 1), toolResult('t1', 'ok', 4));
     expect(liveCallFromTail(tail, 'a1', 'x')).toMatchObject({ thinking: true, title: 'Edited a.ts', kind: 'edit', since: T0 + 4000 });
+  });
+
+  it('carries what the agent last wrote', () => {
+    const wrote = JSON.stringify({ type: 'assistant', timestamp: new Date(T0).toISOString(), message: { role: 'assistant', content: [{ type: 'text', text: '**Tests pass.** Next, `api`.' }] } });
+    const tail = lines(wrote, toolCall('t1', 'Bash', { command: 'make' }, 1));
+    expect(liveCallFromTail(tail, 'a1', 'x')).toMatchObject({ title: 'make', said: 'Tests pass. Next, api.' });
+    expect(saidLine('```\ncode only\n```')).toBeUndefined();
   });
 
   it('knows nothing from an empty tail', () => {

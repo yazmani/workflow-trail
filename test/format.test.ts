@@ -193,6 +193,44 @@ describe('commandTitle', () => {
   });
 });
 
+describe('commandTitle for commands agents do not describe', () => {
+  it('says a loop that sleeps between looks is waiting, and for what', () => {
+    expect(commandTitle('for i in {1..22}; do grep -q "^done" $T/m7.log && break; sleep 5; done; cat $T/m7.log')).toBe('Wait for m7.log · Read m7.log');
+    expect(commandTitle('O=/tmp/run/build.log; until grep -q "^real" $O; do sleep 3; done')).toBe('Wait for build.log');
+    expect(commandTitle('while pgrep -f cargo >/dev/null; do sleep 2; done')).toBe('Wait for a process to end');
+    expect(commandTitle('while true; do sleep 2; done')).toBe('Wait for something to finish');
+    expect(commandTitle('for f in a b; do cargo test -p $f; done')).toBe('cargo test -p $f');
+  });
+
+  it('names waiting, writing, editing and committing', () => {
+    expect(commandTitle('sleep 115; wc -l $T/m7.log; date')).toBe('Wait 115s · Count lines in m7.log');
+    expect(commandTitle("mkdir -p $H; cat > $H/t.sh <<'E'\nit's one\nE\n")).toBe('Write t.sh');
+    expect(commandTitle("sed -i '' '/^use x;$/d' crates/store/src/parts.rs")).toBe('Edit parts.rs');
+    expect(commandTitle('git add -A && git commit -qm "Name whole flows"')).toBe('Commit “Name whole flows”');
+    expect(commandTitle('git commit -m "$(cat <<\'EOF\'\nName whole flows\n\nWhy\nEOF\n)"')).toBe('Commit “Name whole flows”');
+  });
+
+  it('drops launchers, file redirects and comments', () => {
+    expect(commandTitle('bash $S/hv cargo test -p api > /tmp/x.log 2>&1')).toBe('cargo test -p api');
+    expect(commandTitle('$H/k cargo test --profile quick')).toBe('cargo test --profile quick');
+    expect(commandTitle('cat geo.rs 2>/dev/null')).toBe('Read geo.rs');
+    expect(commandTitle("# don't stop here\ngit push")).toBe('git push');
+  });
+
+  it('does not take a quoted arrow for a file being written', () => {
+    expect(commandTitle('echo "a > b"')).toBe('echo "a > b"');
+  });
+
+  it('keeps the main steps of a long chain and counts the rest', () => {
+    expect(commandTitle('cat a.rs; cat b.rs; grep -n x a.rs; grep -n y b.rs; cargo check')).toBe('cargo check · Search for “x” +1 · Read a.rs, b.rs');
+    expect(commandTitle('ls src; df -h; cp a b; mv c d; cargo test; git commit -m "Done"')).toBe('cp a b · cargo test · Commit “Done” · +3 more');
+  });
+
+  it('still says something when every step is housekeeping', () => {
+    expect(commandTitle('mkdir -p out')).toBe('mkdir -p out');
+  });
+});
+
 describe('commands with here-docs and long chains', () => {
   it('treats a here-doc as part of its command, not as commands of its own', () => {
     const cmd = "cd /a/b/c/wf && python3 - <<'EOF'\nimport os\nprint(os.getcwd())\nEOF\ncargo test -p x 2>&1 | tail -3";

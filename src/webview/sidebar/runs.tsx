@@ -1,4 +1,5 @@
 /** The run list, the runs worth a look, and each run's expandable details. */
+import { useState } from 'preact/hooks';
 import type { CrewMember, RunListItem } from '../../shared/types';
 import { duration } from '../ui/format';
 import { Section } from './chrome';
@@ -72,6 +73,49 @@ export function AttentionSection({ runs, now, seen, open, onToggle }: { runs: Ru
         ))}
       </ul>
     </Section>
+  );
+}
+
+const FEW_GROUPS = 5;
+
+/** Subagents started outside any workflow, a row per message that started some. Apart from the runs, which they would outnumber. */
+export function SubagentSection({ groups, pinned, now, shownRun, expanded, onExpand, open, onToggle }: {
+  groups: RunListItem[];
+  pinned: string[];
+  now: number;
+  shownRun?: string;
+  expanded?: string;
+  onExpand: (id: string) => void;
+  open: boolean;
+  onToggle: (id: string) => void;
+}) {
+  const [all, setAll] = useState(false);
+  if (!groups.length) return null;
+  const isPinned = (run: RunListItem): boolean => pinned.includes(run.id);
+  const ordered = [...groups.filter(isPinned), ...groups.filter((g) => !isPinned(g))];
+  return (
+    <section class="group">
+      <button class="group-head" aria-expanded={open} onClick={() => onToggle('subagents')} title="Agents your sessions started outside a workflow, grouped by the message that started them">
+        <Icon name="chevron" class={open ? 'rot' : ''} />
+        <span class="group-title">Subagents</span>
+        <span class="count">{groups.length}</span>
+      </button>
+      {open && (all ? ordered : ordered.slice(0, FEW_GROUPS)).map((run) => (
+        <RunRow
+          key={run.id}
+          run={run}
+          now={now}
+          pinned={isPinned(run)}
+          shown={shownRun === run.id}
+          expanded={expanded === run.id}
+          onExpand={() => onExpand(run.id)}
+          showProject
+        />
+      ))}
+      {open && groups.length > FEW_GROUPS && (
+        <button class="linkish group-more" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${groups.length}`}</button>
+      )}
+    </section>
   );
 }
 

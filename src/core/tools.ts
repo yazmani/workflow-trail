@@ -54,6 +54,12 @@ function shellParts(command: string): { op: string; text: string }[] {
       else if (c === quote) quote = '';
       continue;
     }
+    // An apostrophe in a comment opens no quote.
+    if (c === '#' && /^$|\s/.test(command[i - 1] ?? '')) {
+      const newline = command.indexOf('\n', i);
+      i = (newline < 0 ? command.length : newline) - 1;
+      continue;
+    }
     if (c === '"' || c === "'") quote = c;
     else if (c === '\\') i++;
     else if (c === '$' && command[i + 1] === '(') {
@@ -73,32 +79,71 @@ function shellParts(command: string): { op: string; text: string }[] {
 }
 
 /** Moving into a folder or loading the toolchain sets up the work; it is not the work. */
-const SETUP = /^(cd|pushd|popd|export|source|\.|eval|set|ulimit|unset|true|:)(\s|$)|^[A-Z_][A-Z0-9_]*=\S*$/;
+const SETUP = /^(cd|pushd|popd|export|source|\.|eval|set|setopt|unsetopt|shopt|trap|ulimit|unset|true|:)(\s|$)|^[A-Z_][A-Z0-9_]*=\S*$/;
 /** Variables set for one command, as in `PATH="$HOME/.cargo/bin:$PATH" cargo test`: setup, not the command. */
-const ENV_PREFIX = /^(?:[A-Za-z_][A-Za-z0-9_]*=(?:"(?:[^"\\]|\\.)*"|'[^']*'|\S*)\s+)+/;
+const ENV_PREFIX = /^(?:[A-Za-z_][A-Za-z0-9_]*=(?:"(?:[^"\\]|\\.)*"|'[^']*'|(?!["'])\S*)\s+)+/;
+/** A value kept for later steps, with the value itself when it is plain. */
+const ASSIGNMENT = /^(?:export\s+)?([A-Za-z_]\w*)=(?:"((?:[^"\\]|\\.)*)"|'([^']*)'|(\S*))$/;
 const unquote = (s: string): string => s.replace(/^(['"])(.*)\1$/, '$2');
 const words = (s: string): string[] => s.match(/"(?:[^"\\]|\\.)*"|'[^']*'|\S+/g) ?? [];
 
-/** One shell command in plain words where its shape is common: reading, searching, listing. */
-function describeCommand(text: string): string {
-  const [name = '', ...args] = words(text);
-  const operands = args.filter((a) => !a.startsWith('-')).map(unquote);
-  const files = (list: string[]): string => {
-    const names = list.map(baseName);
-    return names.length > 3 ? `${names.slice(0, 3).join(', ')} +${names.length - 3}` : names.join(', ');
-  };
+/** Output sent to a file, or thrown away. `2>&1` alone stays: it names no file. */
+const TO_FILE = /\s*(?:\d|&)?>>?\s*(?!&)(?:"[^"]*"|'[^']*'|[^\s;|&)]+)/g;
+/** A script or launcher that only starts the build tool named after it, as in `bash run.sh cargo test`. */
+const WRAPPER = /^(?:(?:(?:ba|z)?sh|python3?|node)\s+\S+|[\w.$~{}-]*\/\S+|nice(?:\s+-n\s*\d+)?|time|nohup|timeout\s+\S+)\s+(?=(?:cargo|pnpm|npm|npx|yarn|go|pytest|make|vitest|nice|time|timeout|nohup)\s)/;
+
+const fileNames = (list: string[]): string => {
+  const names = [...new Set(list.map(baseName))];
+  return names.length > 3 ? `${names.slice(0, 3).join(', ')} +${names.length - 3}` : names.join(', ');
+};
+
+function commitTitle(text: string): string {
+  if (/\s--amend\b/.test(text)) return 'Amend the last commit';
+  const message = /\s-\w*m\s*(?:"\$\(cat <<-?\s*['"]?\w+['"]?\n([^\n]+)|"((?:[^"\\]|\\.)*)|'([^']*))/.exec(text);
+  const subject = firstLine(message?.[1] ?? message?.[2] ?? message?.[3] ?? '', 80);
+  return subject ? `Commit “${subject}”` : 'Commit';
+}
+
+/** One shell command in plain words where its shape is common: reading, searching, writing, committing. */
+function describeCommand(command: string): string {
+  let text = command;
+  while (WRAPPER.test(text)) text = text.replace(WRAPPER, '');
+  // Only a redirect outside quotes writes a file: `echo "a > b"` just prints.
+  const unquoted = text.replace(/(>\s*)?(?:"(?:[^"\\]|\\.)*"|'[^']*')/g, (whole, redirect?: string) => (redirect ? whole : '""'));
+  const written = /^(?:cat|echo|printf)\b[^\n]*?(?<![\d&])>>?\s*("[^"]+"|'[^']+'|[^\s;|&<>]+)/.exec(unquoted)?.[1];
+  if (written && unquote(written) !== '/dev/null') return `Write ${baseName(unquote(written))}`;
+  // A redirect inside quotes is part of a script or a pattern, not a redirect.
+  const shown = /<<|["'][^"']*>[^"']*["']/.test(text) ? text : text.replace(TO_FILE, '').trim();
+  if (shown && shown !== text) text = shown.replace(/\s*\d>&\d/g, '');
+  // A file list worked out by another command has no names to show.
+  const [name = '', ...all] = words(text.replace(/\$\([\s\S]*\)/g, ' '));
+  const pipe = all.indexOf('|');
+  const args = pipe < 0 ? all : all.slice(0, pipe);
+  const operands = args.filter((a) => !a.startsWith('-') && !/^\d>&\d$/.test(a)).map(unquote);
+  const files = fileNames;
+  if (/^git\s+(?:-C\s+\S+\s+)?commit\b/.test(text)) return commitTitle(text);
+  if (/^git\s+(?:-C\s+\S+\s+)?add\b/.test(text)) return 'Stage changes';
+  if (name === 'sed' && /^-i|^-E?i/.test(args.find((a) => a.startsWith('-')) ?? '') && operands.length) return `Edit ${baseName(operands.at(-1)!)}`;
+  if (name === 'sleep' && /^[\d.]+[smh]?$/.test(args[0] ?? '')) return `Wait ${/\d$/.test(args[0]!) ? `${args[0]}s` : args[0]}`;
+  if (name === 'pgrep' || name === 'ps') return 'Check what is running';
+  if (name === 'kill' || name === 'pkill') return 'Stop a process';
+  if (name === 'cut' && operands.length) return `Read ${files(operands.slice(-1))}`;
+  if (name === 'grep' && operands[0] === '' && operands[1]) return `Read ${files(operands.slice(1))}`;
+  if (/^(?:ba|z)?sh$/.test(name) && args[0] && !args[0].startsWith('-') && !args[0].includes('<')) return `Run ${baseName(unquote(args[0]))}`;
+  if (/^python3?$/.test(name) && /\.py["']?$/.test(args[0] ?? '')) return `Run ${baseName(unquote(args[0]!))}`;
   if (name === 'cat' && operands.length && operands.every((o) => !o.includes('<'))) return `Read ${files(operands)}`;
   if (name === 'sed' && args[0] === '-n') {
     const range = /^(\d+),(\d+)p$/.exec(operands[0] ?? '');
     if (range && operands[1]) return `Read ${baseName(operands[1])} lines ${range[1]}–${range[2]}`;
+    if (operands[1]) return `Read ${baseName(operands[1])}`;
   }
-  if ((name === 'head' || name === 'tail') && operands.length) return `Read ${files(operands.filter((o) => !/^\d+$/.test(o)))}`;
+  if ((name === 'head' || name === 'tail') && operands.length) return `Read ${files(operands.filter((o) => !/^\+?\d+$/.test(o)))}`;
   if ((name === 'grep' || name === 'rg') && operands[0]) return `Search for “${firstLine(operands[0], 60)}”`;
   if (name === 'wc' && operands.length) return `Count lines in ${files(operands)}`;
   if (/^python3?$/.test(name) && (args[0] === '-' || args[0] === '-c' || text.includes('<<'))) return 'Run a Python script';
   if (name === 'node' && (args[0] === '-e' || args[0] === '-' || text.includes('<<'))) return 'Run a Node script';
   if (name === 'ls' && operands.length) return `List ${files(operands)}`;
-  return firstLine(shortenPaths(text, true), 120);
+  return firstLine(shortenPaths(text.replace(/\s+--format[\s=]+(?:"[^"]*"|'[^']*')/g, ''), true), 120);
 }
 
 /** A file a shell command printed: where it starts and how many lines, when the command says. */
@@ -195,18 +240,100 @@ export function breakCommand(command: string): string {
   return parts.map((p, i) => (i === 0 ? p.text : p.op === '|' ? ` | ${p.text}` : `\n  ${p.op} ${p.text}`)).join('');
 }
 
+/** The words that hold a loop or a condition together, in front of the command they introduce. */
+const GLUE = /^(?:\w+\s*\(\)\s*\{|(?:do|then|else|if|elif|while|until|!|\{|\()\s*(?=\s|\(|\{)|\(+)\s*/;
+const GLUE_ONLY = /^(?:do|then|else|fi|esac|break|continue|exit(?:\s+\S+)?|wait|[{}()]+)$/;
+/** Steps that say nothing about the work when anything else does. */
+const NOISE = /^(?:echo|printf|date|mkdir|touch|chmod|test|\[\[?|git\s+add)(?:\s|$)/;
+const MAX_STEPS = 3;
+
+/** What a loop that sleeps between looks is waiting for: the file it keeps reading, when it names one. */
+function waitTitle(steps: string[]): string {
+  for (const step of steps) {
+    const [name = '', ...args] = words(step.replace(/\s*\d>&\d/g, '').replace(TO_FILE, ''));
+    const operands = args.filter((a) => !a.startsWith('-') && a !== ']' && a !== ']]').map(unquote);
+    if (/^e?grep$|^rg$/.test(name) && operands.length > 1) return `Wait for ${baseName(operands.at(-1)!)}`;
+    if (/^(?:test|\[\[?)$/.test(name) && args.some((a) => /^-[efs]$/.test(a)) && operands.length) return `Wait for ${baseName(operands.at(-1)!)}`;
+    if (/^(?:pgrep|kill|ps)$/.test(name)) return 'Wait for a process to end';
+  }
+  return 'Wait for something to finish';
+}
+
+/** Which steps to name first when there is no room for all: builds, tests and commits, then other work, then looking around. */
+const weight = (step: string): number =>
+  /^(?:Commit|Amend|Wait for|cargo|pnpm|npm|npx|yarn|go|pytest|make|vitest)\b/.test(step) ? 0
+  : /^(?:Run a (?:Python|Node) script|List|Count|Check what|Read|Search|uptime|df|du|which|ls|git (?:status|log|branch|diff))\b/.test(step) ? 2 : 1;
+
+/** Past a few steps, files read are named together and so are searches, after what was done; then only the main ones stay. */
+function foldSteps(steps: string[]): string {
+  if (steps.length <= MAX_STEPS) return steps.join(' · ');
+  const reads: string[] = [];
+  const searches: string[] = [];
+  let rest: string[] = [];
+  for (const step of steps) {
+    if (step.startsWith('Read ')) reads.push(...step.slice(5).replace(/ lines \d+–\d+$/, '').split(', '));
+    else if (step.startsWith('Search for ')) searches.push(step.slice(11));
+    else rest.push(step);
+  }
+  if (searches.length) rest.push(`Search for ${searches[0]}${searches.length > 1 ? ` +${searches.length - 1}` : ''}`);
+  if (reads.length) rest.push(`Read ${fileNames(reads)}`);
+  const more = rest.length - MAX_STEPS;
+  if (more <= 0) return rest.join(' · ');
+  const kept = new Set([...rest.keys()].sort((a, b) => weight(rest[a]!) - weight(rest[b]!) || a - b).slice(0, MAX_STEPS));
+  rest = rest.filter((_, i) => kept.has(i));
+  return `${rest.join(' · ')} · +${more} more`;
+}
+
 /** A title for a command its agent did not describe: setup dropped, each step in a few words. */
 export function commandTitle(command: string): string {
   const steps: string[] = [];
-  let inPipe = false;
+  const noise: string[] = [];
+  const values = new Map<string, string>();
+  /** The commands of each loop still open, outermost first. */
+  const loops: string[][] = [];
+  const add = (step: string, to = steps): void => {
+    if (!to.includes(step)) to.push(step);
+  };
+  const place = (text: string): void => {
+    if (SETUP.test(text)) return;
+    const step = describeCommand(text);
+    add(step, NOISE.test(text) && !step.startsWith('Write ') ? noise : steps);
+  };
   for (const part of shellParts(command)) {
     // Only the head of a pipeline says what it does; `| head` or `| grep x` just trims its output.
-    inPipe = part.op === '|';
-    if (inPipe || SETUP.test(part.text)) continue;
-    const step = describeCommand(part.text.replace(ENV_PREFIX, ''));
-    if (!steps.includes(step)) steps.push(step);
+    if (part.op === '|' || part.text.startsWith('#')) continue;
+    const kept = ASSIGNMENT.exec(part.text);
+    const value = kept?.[2] ?? kept?.[3] ?? kept?.[4];
+    if (kept && !value?.includes('$(')) {
+      values.set(kept[1]!, value!);
+      continue;
+    }
+    if (SETUP.test(part.text)) continue;
+    if (/^done\b/.test(part.text)) {
+      const body = loops.pop() ?? [];
+      const outer = loops.at(-1);
+      if (outer) outer.push(...body);
+      else if (body.some((s) => /^sleep\s/.test(s))) add(waitTitle(body));
+      else body.forEach(place);
+      continue;
+    }
+    // `x=$(command)` is about the command.
+    let text = part.text.replace(/^[A-Za-z_]\w*="?\$\(([\s\S]*)\)"?$/, '$1').replace(/\s*&$/, '').replace(/^[({]\s*(?=(?:for|while|until)\s)/, '');
+    text = text.replace(/\$(?:\{(\w+)\}|(\w+))/g, (whole, a?: string, b?: string) => values.get(a ?? b ?? '') || whole);
+    const opens = /^(?:do\s+)?(?:for|while|until)\s/.test(text);
+    if (opens) loops.push([]);
+    if (/^(?:do\s+)?for\s/.test(text)) continue;
+    while (GLUE.test(text)) text = text.replace(GLUE, '');
+    text = text.replace(ENV_PREFIX, '').trim();
+    if (!text || GLUE_ONLY.test(text)) continue;
+    const loop = loops.at(-1);
+    if (loop) loop.push(text);
+    else place(text);
   }
-  return steps.length ? firstLine(steps.join(' · '), 200) : firstLine(command);
+  // A loop cut off before its end still says what it does.
+  loops.flat().forEach(place);
+  const shown = steps.length ? steps : noise;
+  return shown.length ? firstLine(foldSteps(shown), 200) : firstLine(command);
 }
 
 function fileStep(kind: Kind, verb: string, input: Record<string, unknown>, cwd?: string): StepDescription {
@@ -250,6 +377,7 @@ export function describeTool(name: string, input: Record<string, unknown>, cwd?:
     case 'SendMessage':
       return { kind: 'agent', title: 'Messaged another agent', sub: str(input.to) || undefined };
     case 'StructuredOutput':
+    case 'SubagentHandback':
       return { kind: 'output', title: 'Returned its result' };
     case 'TodoWrite':
       return { kind: 'other', title: 'Updated its task list' };

@@ -109,6 +109,8 @@ export class TranscriptFollower {
   /** Per assistant message id, so a message split across lines is counted once. */
   private usageByMessage = new Map<string, MessageUsage>();
   private lastModel: string | undefined;
+  /** The last thing the agent wrote. */
+  lastText?: string;
   prompt?: string;
   cwd?: string;
   version = 0;
@@ -177,6 +179,7 @@ export class TranscriptFollower {
     this.steps.clear();
     this.usageByMessage.clear();
     this.lastModel = undefined;
+    this.lastText = undefined;
     this.prompt = undefined;
     this.thinkingMs = 0;
     this.contextTokens = 0;
@@ -259,6 +262,7 @@ export class TranscriptFollower {
     }
     for (const block of blocks(message)) {
       if (block.type === 'text' && typeof block.text === 'string' && block.text.trim()) {
+        this.lastText = block.text;
         this.items.push({ t: 'text', id: `t${this.items.length}`, at, text: capped(block.text) });
       } else if (block.type === 'tool_use' && typeof block.id === 'string' && typeof block.name === 'string') {
         const input = isObject(block.input) ? block.input : {};

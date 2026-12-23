@@ -18,6 +18,7 @@ Code is grouped by feature, one file per part of the UI or the host.
 
 - `src/core` reads and folds Claude Code's on-disk data. It has no VS Code dependency, so it is unit-tested directly.
   - `reader.ts` finds runs and caches them. `assemble.ts` builds a run's view, and `outcome.ts` decides how runs and agents ended.
+  - `subagents.ts` groups the agents a session starts outside a workflow and describes each group like a run. `sessionScan.ts` finds what the session's own transcript says about them.
   - `transcript.ts` follows an agent's transcript, `live.ts` reads what a working agent is doing now, `quota.ts` handles plan limits, and `cost.ts` prices a run's tokens at API list rates.
 - `src/worker.ts` runs the core on a worker thread so large transcripts never stall VS Code.
 - `src/extension.ts` wires the host features in `src/host` together: the sidebar, the run panel, the status bar, notifications and plan limits.

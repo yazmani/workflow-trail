@@ -15,6 +15,7 @@ export function OverviewPanel({ runs, range, now, onBucket, onProject }: {
   const buckets = activity(runs, range, now);
   // The tiles count the same runs the chart draws: those that started inside the range.
   const recent = runs.filter((r) => r.startedAt >= buckets[0]!.from);
+  if (!recent.length) return <p class="muted small">No workflow runs in the last {{ '24h': '24 hours', '7d': '7 days', '30d': '30 days' }[range]}.</p>;
   const o = overview(recent, now);
   const shares = projectShares(recent);
   const rate = o.successRate === undefined ? undefined : Math.round(o.successRate * 100);

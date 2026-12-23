@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Subagents your sessions start outside a workflow now show up too, grouped by the message that started them.
+  Working ones get a live card, finished ones have their own section in the sidebar, and each opens on the same
+  timeline and inspector as a workflow. The status bar, notifications and overview still follow workflows only.
+- A working agent shows what it last wrote about its work, with its current call under it, and names get a full line
+  in the sidebar.
+- Commands an agent did not describe read better: waiting loops, files written or edited and commits are named as such,
+  launchers and redirects are dropped, and a long chain shows its main steps.
+- Fixed: in a narrow panel, the timeline covered the start of each agent's tool count.
+- The overview takes one line when no workflow ran in the chosen period.
 - Fixed: a finished run's panel stayed on "Opening run…" after switching to another tab and back.
 - Fixed: selecting an agent could hold its newest calls back from the timeline until something else in the run changed.
 - Fixed: an agent's name, or a run's, that was written after the panel opened could stay missing.

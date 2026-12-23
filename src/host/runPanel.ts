@@ -7,7 +7,7 @@ import { webviewHtml } from './webviewHtml';
 
 export const RUN_VIEW = 'workflowTrail.run';
 const LIVE_REFRESH_MS = 1500;
-export const NO_RUNS = 'No workflow runs yet. Runs appear here as soon as Claude Code starts one.';
+export const NO_RUNS = 'Nothing has run yet. Workflows and subagents appear here as soon as Claude Code starts some.';
 
 export interface RunPanelHost {
   runs(): RunListItem[];

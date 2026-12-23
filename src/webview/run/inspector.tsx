@@ -99,6 +99,9 @@ function StepBody({ step, detail, cwd, openFile }: { step: StepItem; detail: Ste
     case 'StructuredOutput':
       main = <Value value={input} />;
       break;
+    case 'SubagentHandback':
+      main = <Prose text={str(input.message)} />;
+      break;
     default:
       main = (
         <>

@@ -1,6 +1,6 @@
 /** The live card: a running workflow's phases, progress and crew of agents. */
 import { aheadText, limitAhead, usedSince } from '../../core/quota';
-import type { CrewMember, LiveCall, PhaseCount, QuotaState, RunListItem } from '../../shared/types';
+import { type CrewMember, isSubagents, type LiveCall, type PhaseCount, type QuotaState, type RunListItem } from '../../shared/types';
 import { duration } from '../ui/format';
 import { KindIcon } from '../ui/icons';
 import { LONG_CALL_MS, wallMs } from './common';
@@ -24,6 +24,7 @@ export function LiveCard({ run, now, shown, quota }: { run: RunListItem; now: nu
       <div class="lc-top">
         <span class="live-tag"><span class="pulse" />Live</span>
         <span class="lc-project">{run.project}</span>
+        {isSubagents(run) && <span class="tag plain" title="Started by a session itself, not by a workflow">Subagents</span>}
         {run.resumed && <span class="tag" title={run.limit ? `Resumed after the ${run.limit}` : 'Resumed after it stopped'}>Resumed</span>}
         <span class="spacer" />
         <span class="lc-timer num" title="Wall time so far">{duration(wallMs(run, now))}</span>
@@ -151,6 +152,7 @@ function CrewRow({ run, member, call, now, at, phase }: {
   const title = [
     member.label,
     start ? `${working ? 'working for' : 'took'} ${duration(end - start)}` : '',
+    call?.said ? `“${call.said}”` : '',
     call ? (call.thinking ? `thinking since ${duration(now - call.since)} ago, after: ${call.title}` : `on this call for ${duration(now - call.since)}: ${call.title}`) : member.line ?? '',
     'Click to open this agent',
   ].filter(Boolean).join('\n');
@@ -171,8 +173,9 @@ function CrewRow({ run, member, call, now, at, phase }: {
           : <Icon name={state === 'done' ? 'check' : 'x'} />}
       </span>
       <span class="cr-label">{bare(member.label, phase)}</span>
-      <span class="cr-what">{what}</span>
       <span class="cr-time num">{time >= 1000 ? duration(time) : ''}</span>
+      {working && call?.said && <span class="cr-said">{call.said}</span>}
+      <span class={working && call?.said ? 'cr-what under' : 'cr-what'}>{what}</span>
       <span class="cr-track" aria-hidden="true">
         {start && <i class="cr-span" style={{ left: `${at(start)}%`, width: `${Math.max(1.5, at(end) - at(start))}%` }} />}
         {working && call && !call.thinking && (

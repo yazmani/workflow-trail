@@ -150,6 +150,8 @@ export function Lane({ agent, earlier, x, widthPx, now, runEndsAt, from, to, sel
   const running = agent.status === 'running';
   const laneEnd = agent.endedAt ?? (running ? now : agent.startedAt ?? runEndsAt);
   const current = running ? openCall(agent) : undefined;
+  const said = running ? agent.said : undefined;
+  const line = said ?? agent.line;
   const timer = current ? now - current.at : agent.startedAt ? laneEnd - agent.startedAt : 0;
   const pct = (f: number): string => `${(f * 100).toFixed(3)}%`;
   const startX = agent.startedAt ? Math.max(0, x(agent.startedAt)) : 0;
@@ -165,18 +167,18 @@ export function Lane({ agent, earlier, x, widthPx, now, runEndsAt, from, to, sel
         <StatusGlyph status={agent.status} />
         <span class="lane-text">
           <span class="lane-name">
-            <span class="lane-label" title={agent.label}>{agent.label}</span>
+            <span class={`lane-label${agent.label.includes(' ') ? ' prose' : ''}`} title={agent.label}>{agent.label}</span>
             {earlier.length > 0 && (
               <span class="attempt-chip" title={`Attempt ${agent.attempt}. Earlier:\n${earlier.map((e) => `Attempt ${e.attempt}: ${e.error ?? e.line ?? e.status}`).join('\n')}`}>
                 ×{agent.attempt}
               </span>
             )}
           </span>
-          {(agent.line || agent.verdict) && (
-            <span class={`lane-line${agent.status === 'failed' ? ' tone-bad-text' : ''}${current ? ' shimmer' : ''}`} title={agent.line}>
+          {(line || agent.verdict) && (
+            <span class={`lane-line${agent.status === 'failed' ? ' tone-bad-text' : ''}${current ? ' shimmer' : ''}`} title={said && agent.line ? `${said}\n\nNow: ${agent.line}` : line}>
               {agent.verdict && <span class={`chip ${agent.verdict.ok ? 'tone-good' : 'tone-bad'}`}>{agent.verdict.label}</span>}
               {agent.verdict && ' '}
-              {agent.line}
+              {line}
             </span>
           )}
         </span>

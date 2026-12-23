@@ -24,6 +24,7 @@
 - **Every running workflow gets a live card.** It shows its phases, which agents are working or thinking, what each one is doing right now, and calls that have run long enough to look stuck.
 - **Worth a look** collects runs that failed, stopped early or hit a usage limit, and says when a cut-off run can resume.
 - **The overview** covers the last day, week or month: runs, agent time, tool calls and tokens, by project.
+- **Subagents count too.** Agents a session starts outside a workflow are grouped by the message that started them, and open on the same timeline.
 - **The status bar** shows the running workflow's progress, and you get a notification when it ends.
 
 ## Replay every call

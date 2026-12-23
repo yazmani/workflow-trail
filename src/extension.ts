@@ -9,7 +9,7 @@ import { NO_RUNS, RUN_VIEW, RunPanel } from './host/runPanel';
 import { claudeDir, notifyMode, planLimitsMode, setSetting } from './host/settings';
 import { SIDEBAR_VIEW, SidebarProvider } from './host/sidebar';
 import { StatusBar } from './host/statusBar';
-import type { FromSidebar, RunListItem, RunView, SidebarAction } from './shared/types';
+import { type FromSidebar, isSubagents, type RunListItem, type RunView, type SidebarAction } from './shared/types';
 
 const PINS_KEY = 'workflowTrail.pinned';
 const SEEN_KEY = 'workflowTrail.seen';
@@ -37,7 +37,12 @@ export function activate(context: vscode.ExtensionContext): { runs: () => RunLis
   let listedAt = 0;
   let listError: string | undefined;
   const lastStatus = new Map<string, RunListItem['status']>();
-  const isLive = (): boolean => runs.some((r) => r.status === 'running');
+  /**
+   * The status bar, notifications and plan limits follow workflows only: a session starts subagents many
+   * times an hour, and says itself when they are done.
+   */
+  const workflows = (): RunListItem[] => runs.filter((r) => !isSubagents(r));
+  const isLive = (): boolean => workflows().some((r) => r.status === 'running');
 
   const pinned = (): string[] => context.globalState.get<string[]>(PINS_KEY, []);
   const seen = (): Record<string, number> => context.globalState.get<Record<string, number>>(SEEN_KEY, {});
@@ -54,13 +59,14 @@ export function activate(context: vscode.ExtensionContext): { runs: () => RunLis
     () => void refreshList(),
   );
   const status = new StatusBar();
-  const showStatus = (): void => status.show(runs, limits.on ? limits.state() : undefined);
+  const showStatus = (): void => status.show(workflows(), limits.on ? limits.state() : undefined);
   const limits = new PlanLimits(context.globalState, isLive, () => {
     pushSidebar();
     showStatus();
   });
   const panel = new RunPanel(context.extensionUri, client, {
-    runs: () => runs,
+    // What a panel with nothing to restore falls back to: the latest workflow, if there is one.
+    runs: () => (workflows().length ? workflows() : runs),
     refreshList: () => refreshList(),
     changed: () => pushSidebar(),
     opened: (runId) => void markSeen(runId),
@@ -85,12 +91,12 @@ export function activate(context: vscode.ExtensionContext): { runs: () => RunLis
       // The reader treats a missing or unreadable folder as "no runs"; it says so itself, so the sidebar can point at the setting.
       listError = await client.call<string | undefined>('folderProblem', []);
       if (loaded) {
-        announceEnded(lastStatus, runs, notifyMode(), {
+        announceEnded(lastStatus, workflows(), notifyMode(), {
           open: (id) => void panel.open(id),
           copyReport: (id) => void runAction('copyReport', id),
         });
       }
-      if (loaded && runs.some((r) => r.status === 'running' && !before.has(r.id))) void limits.poll();
+      if (loaded && workflows().some((r) => r.status === 'running' && !before.has(r.id))) void limits.poll();
       for (const run of runs) lastStatus.set(run.id, run.status);
       loaded = true;
       listedAt = Date.now();
@@ -184,11 +190,11 @@ export function activate(context: vscode.ExtensionContext): { runs: () => RunLis
     const picked = await vscode.window.showQuickPick(
       runs.map((run) => ({
         label: `$(${run.status === 'running' ? 'sync~spin' : run.status === 'completed' ? 'pass' : run.status === 'failed' ? 'error' : 'circle-slash'}) ${run.name}`,
-        description: `${run.project}, ${friendlyTime(run.updatedAt)}`,
+        description: `${isSubagents(run) ? 'subagents, ' : ''}${run.project}, ${friendlyTime(run.updatedAt)}`,
         detail: run.summary,
         id: run.id,
       })),
-      { placeHolder: 'Open a workflow run', matchOnDescription: true, matchOnDetail: true },
+      { placeHolder: 'Open a workflow run or a group of subagents', matchOnDescription: true, matchOnDetail: true },
     );
     if (picked) await panel.open(picked.id);
   };
@@ -223,7 +229,7 @@ export function activate(context: vscode.ExtensionContext): { runs: () => RunLis
     vscode.commands.registerCommand('workflowTrail.refresh', refreshList),
     vscode.commands.registerCommand('workflowTrail.openLatest', async () => {
       await refreshList();
-      const first = runs[0];
+      const first = workflows()[0] ?? runs[0];
       if (first) await panel.open(first.id);
       else void vscode.window.showInformationMessage(NO_RUNS);
     }),

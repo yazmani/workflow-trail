@@ -8,6 +8,19 @@ export interface RunLocation {
   sessionDir: string;
   dir?: string;
   stateFile?: string;
+  /** Set when this is not a workflow run but a group of subagents a session started itself. */
+  group?: SubagentGroup;
+}
+
+/** The subagents one message in a session started. */
+export interface SubagentGroup {
+  id: string;
+  promptId: string;
+  sessionId: string;
+  sessionDir: string;
+  /** In the order they started. */
+  agents: string[];
+  startedAt: number;
 }
 
 export interface ProgressEntry {
@@ -53,9 +66,11 @@ export interface JournalEntry {
   label?: string;
   phase?: string;
   result?: unknown;
+  error?: string;
 }
 
 export interface AgentMeta {
+  model?: string;
   agentType?: string;
   worktreePath?: string;
   description?: string;

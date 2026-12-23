@@ -2,7 +2,7 @@
 import { agentTime } from '../../shared/agentTime';
 import { splitPath } from '../../shared/paths';
 import { sentenceFromTally } from '../../core/tools';
-import { type AgentSummary, type CallRef, KINDS, type PhaseView, type RunView } from '../../shared/types';
+import { type AgentSummary, type CallRef, isSubagents, KINDS, type PhaseView, type RunView } from '../../shared/types';
 import { clock, clusterMessages, duration, money, preciseDuration, shortPaths, tokens } from '../ui/format';
 import { KindIcon, StatusGlyph } from '../ui/icons';
 import { Value } from '../ui/value';
@@ -102,7 +102,8 @@ export function RunPanel({ run, now, onCall, openFile }: {
   const phases = run.phases.map((p) => ({ phase: p, facts: phaseFacts(p, now) }));
   return (
     <section class="run-panel">
-      <h1>{run.summary || run.name}</h1>
+      <h1>{isSubagents(run) ? run.name : run.summary || run.name}</h1>
+      {isSubagents(run) && run.summary && <p class="run-asked" title={run.summary}>{run.summary}</p>}
       <p class="run-sentence">
         <strong>{headline(run, now)}.</strong>
         {sentence && ` ${sentence}.`}

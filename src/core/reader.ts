@@ -8,13 +8,16 @@ import { birthTime, fileTimes, listDir, mtime, readJson, readTail } from './file
 import { type Launch, launchesIn } from './launches';
 import { limitFrom, liveCallFromTail } from './live';
 import { agentStatus, firstLineOf, outcomeLine, RESUME_GRACE_MS, runStatusOf } from './outcome';
-import type { AgentMeta, JournalEntry, OpenRun, ProgressEntry, RunLocation, RunState } from './records';
+import type { AgentMeta, JournalEntry, OpenRun, ProgressEntry, RunLocation, RunState, SubagentGroup } from './records';
 import { parseScriptMeta, type ScriptMeta } from './script';
+import { Subagents } from './subagents';
 import { TranscriptFollower } from './transcript';
 
 const MAX_OPEN_RUNS = 3;
 /** How much of a working agent's transcript is read to see what it is doing now. */
 const LIVE_TAIL_BYTES = 96 * 1024;
+/** How far back to look, once, for an agent's last words when it has been silent through the usual tail. */
+const SAID_TAIL_BYTES = 4 * 1024 * 1024;
 const MAX_LIVE_AGENTS = 12;
 const LIMIT_TAIL_BYTES = 8 * 1024;
 const MAX_LIMIT_PROBES = 4;
@@ -64,6 +67,7 @@ export class Reader {
   private views = new Map<string, ViewMark>();
   /** The last revision given to any view. Counted across runs, so a view dropped and built again never repeats one. */
   private lastRev = 0;
+  private readonly subagents = new Subagents();
   /** Per session transcript: how far it has been read for launch records, and what was found. */
   private launchScans = new Map<string, { size: number; launches: Map<string, Launch> }>();
 
@@ -93,9 +97,14 @@ export class Reader {
             ensure(name.slice(0, -5)).stateFile = path.join(sessionDir, 'workflows', name);
           }
         }
+        for (const group of await this.subagents.groups(session, sessionDir)) found.set(group.id, this.groupLocation(group, projectDir));
       }
     }
     this.locations = found;
+  }
+
+  private groupLocation(group: SubagentGroup, projectDir: string): RunLocation {
+    return { id: group.id, sessionId: group.sessionId, projectDir, sessionDir: group.sessionDir, dir: path.join(group.sessionDir, 'subagents'), group };
   }
 
   /** Only pid and sessionId are taken from the registry; a pid that answers means the session is open. */
@@ -275,19 +284,22 @@ export class Reader {
   }
 
   private async listItem(location: RunLocation, alive: Set<string> | undefined, now: number, withLive = true): Promise<RunListItem> {
-    const state = await this.readState(location);
-    const journal = await this.readJournal(location);
+    const group = location.group && (await this.subagents.read(location.group, alive, now));
+    const state = group ? group.state : await this.readState(location);
+    const journal = group ? group.journal : await this.readJournal(location);
     const { meta, launch } = state ? { meta: undefined, launch: undefined } : await this.scriptFor(location);
     const resumed = await this.resumed(location, state);
-    const lastWrite = state && !resumed ? 0 : await this.lastWrite(location);
-    const status = runStatusOf(state?.status, alive ? alive.has(location.sessionId) : undefined, lastWrite, now, resumed);
+    const lastWrite = group ? group.lastWrite : state && !resumed ? 0 : await this.lastWrite(location);
+    const status = group ? group.status : runStatusOf(state?.status, alive ? alive.has(location.sessionId) : undefined, lastWrite, now, resumed);
     const finished = new Set<string>();
     const failed = new Set<string>();
+    const stopped = new Set<string>();
     const latestByKey = new Map<string, string>();
     for (const entry of journal) {
       if (entry.type === 'started' && entry.agentId) latestByKey.set(entry.key ?? entry.agentId, entry.agentId);
       if (entry.type === 'result' && entry.agentId) finished.add(entry.agentId);
       if (entry.type === 'failed' && entry.agentId) failed.add(entry.agentId);
+      if (entry.type === 'stopped' && entry.agentId) stopped.add(entry.agentId);
     }
     const latest = [...latestByKey.values()];
     const total = latest.length;
@@ -295,14 +307,16 @@ export class Reader {
     const failedCount = latest.filter((id) => failed.has(id) && !finished.has(id)).length;
     const journalFile = journalFileOf(location);
     const startStamp = state?.startTime ?? (journalFile ? await birthTime(journalFile) : 0);
-    const extras = await this.extras(location, state, journal, status, resumed, meta);
+    const stoppedCount = latest.filter((id) => stopped.has(id)).length;
+    const extras = await this.extras(location, state, journal, status, resumed, meta, group ? `${lastWrite}/${journal.length}` : undefined);
     const live = status === 'running' && withLive ? await this.liveCalls(location, extras.crew ?? []) : undefined;
     return {
       ...extras,
+      ...(group ? { kind: 'subagents' as const } : {}),
       resumed,
       live,
       folder: location.dir,
-      scriptPath: state?.scriptPath ?? (await this.scriptFor(location)).file,
+      scriptPath: group ? undefined : state?.scriptPath ?? (await this.scriptFor(location)).file,
       id: location.id,
       name: state?.workflowName ?? launch?.name ?? meta?.name ?? location.id,
       summary: state?.summary ?? launch?.summary ?? meta?.description ?? '',
@@ -314,7 +328,7 @@ export class Reader {
         total,
         finished: doneCount,
         failed: failedCount,
-        running: status === 'running' ? total - doneCount - failedCount : 0,
+        running: status === 'running' ? total - doneCount - failedCount - stoppedCount : 0,
       },
     };
   }
@@ -326,9 +340,11 @@ export class Reader {
     status: RunStatus,
     resumed: boolean,
     meta: ScriptMeta | undefined,
+    /** Stands in for the journal's time where there is no journal file. */
+    stamp?: string,
   ): Promise<Extras> {
     const journalFile = journalFileOf(location);
-    const journalStamp = journalFile ? await mtime(journalFile) : 0;
+    const journalStamp = stamp ?? (journalFile ? await mtime(journalFile) : 0);
     const stateStamp = location.stateFile ? await mtime(location.stateFile) : 0;
     const key = `${journalStamp}:${stateStamp}:${status}`;
     const cached = this.extrasCache.get(location.id);
@@ -342,6 +358,7 @@ export class Reader {
     const results = new Set<string>();
     const lines = new Map<string, string>();
     const failed = new Set<string>();
+    const stopped = new Set<string>();
     for (const entry of journal) {
       if (!entry.agentId) continue;
       if (entry.type === 'started') {
@@ -352,8 +369,10 @@ export class Reader {
         results.add(entry.agentId);
         const line = outcomeLine(entry.result);
         if (line) lines.set(entry.agentId, line);
-      }
-      else if (entry.type === 'failed') failed.add(entry.agentId);
+      } else if (entry.type === 'failed') {
+        failed.add(entry.agentId);
+        if (entry.error) lines.set(entry.agentId, firstLineOf(entry.error));
+      } else if (entry.type === 'stopped') stopped.add(entry.agentId);
     }
     for (const [id, entry] of progress) if (!order.some((o) => o.id === id)) order.push({ id, label: entry.label, phase: entry.phaseTitle });
     const superseded = new Set<string>();
@@ -368,6 +387,7 @@ export class Reader {
           supersededByRetry: superseded.has(id),
           journalResult: results.has(id),
           journalFailed: failed.has(id) && !results.has(id),
+          journalStopped: stopped.has(id),
           progressState: entry?.state,
           cached: entry?.cached,
         },
@@ -435,13 +455,21 @@ export class Reader {
     return extras;
   }
 
+  /** By transcript: the agent's last words, kept because they soon fall out of the tail that is read. Empty when it has said nothing. */
+  private said = new Map<string, string>();
+
   /** Reads the end of every working agent's transcript to say what it is doing now. */
   private async liveCalls(location: RunLocation, crew: CrewMember[]): Promise<LiveCall[]> {
     if (!location.dir) return [];
     const out: LiveCall[] = [];
     for (const member of crew.filter((m) => m.status === 'running').slice(0, MAX_LIVE_AGENTS)) {
-      const tail = await readTail(path.join(location.dir, `agent-${member.id}.jsonl`), LIVE_TAIL_BYTES);
-      const call = liveCallFromTail(tail, member.id, member.label);
+      const file = path.join(location.dir, `agent-${member.id}.jsonl`);
+      const call = liveCallFromTail(await readTail(file, LIVE_TAIL_BYTES), member.id, member.label);
+      if (call) {
+        const said = call.said ?? this.said.get(file) ?? liveCallFromTail(await readTail(file, SAID_TAIL_BYTES), member.id, member.label)?.said ?? '';
+        this.said.set(file, said);
+        if (said) call.said = said;
+      }
       out.push(call ?? { agentId: member.id, agent: member.label, kind: 'other', title: 'Starting', since: member.startedAt ?? Date.now(), thinking: true });
     }
     return out;
@@ -489,13 +517,22 @@ export class Reader {
    * A view whose inputs have not moved is handed back as it was, with the same revision, so a live panel can skip re-sending it. */
   async view(id: string, onProgress?: (run: RunView) => void): Promise<RunView | undefined> {
     if (!this.locations.has(id)) await this.discover();
-    const location = this.locations.get(id);
+    let location = this.locations.get(id);
     if (!location) return undefined;
+    if (location.group) {
+      // Agents join a group while it runs, and the list may not have looked since.
+      const { sessionId, sessionDir } = location;
+      const group = (await this.subagents.groups(sessionId, sessionDir)).find((g) => g.id === id);
+      if (!group) return undefined;
+      location = this.groupLocation(group, location.projectDir);
+      await this.subagents.findMessage(group);
+    }
     const alive = await this.aliveSessions();
     const { crew: _crew, live: _live, phaseCounts: _counts, ...item } = await this.listItem(location, alive, Date.now(), false);
-    const state = await this.readState(location);
-    const journal = await this.readJournal(location);
-    const script = await this.scriptFor(location);
+    const group = location.group && this.subagents.last(id);
+    const state = group ? group.state : await this.readState(location);
+    const journal = group ? group.journal : await this.readJournal(location);
+    const script = group ? { meta: { phases: [] } } : await this.scriptFor(location);
     const open = this.openRun(id);
 
     const agentIds = new Set<string>();
@@ -556,7 +593,7 @@ export class Reader {
     const follower = this.open.get(runId)?.followers.get(agentId);
     if (!location || !follower) return undefined;
     await follower.pull();
-    const journal = await this.readJournal(location);
+    const journal = location.group ? this.subagents.last(runId)?.journal ?? [] : await this.readJournal(location);
     const result = journal.find((e) => e.type === 'result' && e.agentId === agentId)?.result;
     return follower.trace(runId, agentId, result);
   }

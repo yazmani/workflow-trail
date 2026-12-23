@@ -28,6 +28,13 @@ function writeFixture(claudeDir) {
     path.join(dir, 'agent-a1.jsonl'),
     `${JSON.stringify({ type: 'user', timestamp: at, message: { content: 'Build it' } })}\n`,
   );
+  // A subagent the session started itself, long done.
+  fs.writeFileSync(
+    path.join(session, 'subagents', 'agent-s1.jsonl'),
+    `${JSON.stringify({ type: 'user', promptId: 'p1', timestamp: at, message: { content: 'Look around' } })}\n` +
+      `${JSON.stringify({ type: 'assistant', timestamp: at, message: { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Looked' }] } })}\n`,
+  );
+  fs.writeFileSync(path.join(session, 'subagents', 'agent-s1.meta.json'), JSON.stringify({ description: 'Look around', finished: true }));
   fs.mkdirSync(path.join(claudeDir, 'sessions'), { recursive: true });
   fs.writeFileSync(path.join(claudeDir, 'sessions', `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: 'session-1' }));
 }
@@ -48,6 +55,7 @@ exports.run = async function run() {
   }, 'the worker to list the fixture run');
   assert.strictEqual(runs[0].status, 'running');
   assert.strictEqual(runs[0].agents.finished, 1);
+  assert.deepStrictEqual(runs.filter((r) => r.kind === 'subagents').map((r) => [r.name, r.status]), [['Look around', 'completed']]);
 
   // Opening the Runs sidebar and its search must work in a real host.
   await vscode.commands.executeCommand('workflowTrail.focusSearch');

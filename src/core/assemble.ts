@@ -1,6 +1,7 @@
 /** Folds a run's state, journal and agent transcripts into the view the run panel shows. */
 import { agentTime } from '../shared/agentTime';
 import type { AgentSummary, CallRef, FailureGroup, FileHeat, Insights, PhaseView, RunListItem, RunView, Tally } from '../shared/types';
+import { saidLine } from './live';
 import { agentStatus, outcomeLine, RESUME_GRACE_MS, verdictOf } from './outcome';
 import type { JournalEntry, OpenRun, ProgressEntry, RunState } from './records';
 import type { ScriptMeta } from './script';
@@ -28,6 +29,8 @@ export function assembleRun(
   const phases = new Map<string, string>();
   const results = new Map<string, unknown>();
   const failedIds = new Set<string>();
+  const stoppedIds = new Set<string>();
+  const errors = new Map<string, string>();
   for (const entry of journal) {
     if (!entry.agentId) continue;
     if (entry.type === 'started') {
@@ -37,7 +40,10 @@ export function assembleRun(
       const key = entry.key ?? entry.agentId;
       startedByKey.set(key, [...(startedByKey.get(key) ?? []), entry.agentId]);
     } else if (entry.type === 'result') results.set(entry.agentId, entry.result);
-    else if (entry.type === 'failed') failedIds.add(entry.agentId);
+    else if (entry.type === 'failed') {
+      failedIds.add(entry.agentId);
+      if (entry.error) errors.set(entry.agentId, entry.error);
+    } else if (entry.type === 'stopped') stoppedIds.add(entry.agentId);
   }
   for (const id of progress.keys()) if (!order.includes(id)) order.push(id);
   const superseded = new Set<string>();
@@ -75,6 +81,7 @@ export function assembleRun(
         supersededByRetry: superseded.has(id),
         journalResult: results.has(id),
         journalFailed: failedIds.has(id) && !results.has(id),
+        journalStopped: stoppedIds.has(id),
         progressState: entry?.state,
         cached: entry?.cached,
       },
@@ -100,7 +107,7 @@ export function assembleRun(
 
     const open_ = status === 'running' ? follower?.openStep ?? follower?.lastStep : undefined;
     let line: string | undefined;
-    if (status === 'failed') line = entry?.error ?? 'This agent failed before returning a result.';
+    if (status === 'failed') line = entry?.error ?? errors.get(id) ?? 'This agent failed before returning a result.';
     else if (status === 'retried') line = 'Replaced by a retry.';
     else if (status === 'stopped') line = follower?.lastStep ? `Stopped after: ${follower.lastStep.title}` : 'Stopped before doing anything.';
     else if (status === 'running') line = open_?.title ?? 'Starting';
@@ -111,7 +118,7 @@ export function assembleRun(
       id,
       label: labels.get(id) ?? entry?.label ?? meta?.description ?? id,
       status,
-      model: entry?.model ?? state?.defaultModel,
+      model: entry?.model ?? state?.defaultModel ?? meta?.model,
       worktree: meta?.worktreePath,
       startedAt,
       endedAt,
@@ -125,9 +132,10 @@ export function assembleRun(
       tally: agentTally,
       calls: follower?.marks() ?? [],
       line,
+      said: status === 'running' && follower?.lastText ? saidLine(follower.lastText) : undefined,
       lineKind: open_?.kind,
       verdict: verdictOf(result),
-      error: entry?.error,
+      error: entry?.error ?? errors.get(id),
     };
     const phase = phases.get(id) ?? entry?.phaseTitle ?? meta?.workflowPhase ?? '';
     groups.set(phase, [...(groups.get(phase) ?? []), summary]);

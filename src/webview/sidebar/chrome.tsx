@@ -1,5 +1,5 @@
 /** The sidebar's frame: collapsible sections, segmented controls, the footer and the loading and empty states. */
-import type { NotifyMode, SidebarState } from '../../shared/types';
+import { isSubagents, type NotifyMode, type SidebarState } from '../../shared/types';
 import { plural } from './common';
 import { Icon } from './icons';
 import { ago } from './model';
@@ -48,11 +48,12 @@ const NOTIFY_WORDS: Record<NotifyMode, string> = {
 };
 
 export function Footer({ state, now }: { state: SidebarState; now: number }) {
+  const workflows = state.runs.filter((r) => !isSubagents(r)).length;
   const projects = new Set(state.runs.map((r) => r.project)).size;
   return (
     <footer class="footer">
       <span class="footer-text" title={`Reading ${state.claudeDir}`}>
-        {plural(state.runs.length, 'run')} · {plural(projects, 'project')} · updated {ago(state.at, now)}
+        {plural(workflows, 'run')} · {plural(projects, 'project')} · updated {ago(state.at, now)}
       </span>
       <span class="spacer" />
       <button
@@ -115,10 +116,10 @@ export function Empty({ claudeDir }: { claudeDir: string }) {
         <circle class="ea-here-glow" cx="114" cy="14" r="9" />
         <circle class="ea-here" cx="114" cy="14" r="5" />
       </svg>
-      <h2>No workflow runs yet</h2>
-      <p>When Claude Code runs a workflow, it shows up here live: every agent, every tool call, and how it ended.</p>
+      <h2>Nothing has run yet</h2>
+      <p>When Claude Code runs a workflow or starts subagents, they show up here live: every agent, every tool call, and how it ended.</p>
       <ol class="empty-steps">
-        <li>Ask Claude Code for a multi-agent workflow, or run a saved one.</li>
+        <li>Ask Claude Code for a workflow, or to use subagents.</li>
         <li>Watch it here while it runs.</li>
         <li>Open any run to replay it call by call.</li>
       </ol>
