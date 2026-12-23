@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: a finished run's panel stayed on "Opening run…" after switching to another tab and back.
+- Fixed: selecting an agent could hold its newest calls back from the timeline until something else in the run changed.
+- Fixed: an agent's name, or a run's, that was written after the panel opened could stay missing.
+- Fixed: copying a live run's report during a refresh could leave the panel a step behind.
+- Fixed: an agent selected as it finished could keep showing no result.
+- Fixed: while agents sat in long calls, their time was counted as idle in the run summary.
+
 ## 0.6.5
 
 - Fixed: copying a live run's report while its panel refreshed could count new journal entries twice,

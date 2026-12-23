@@ -26,18 +26,23 @@ const LAUNCH_OVERLAP_BYTES = 64 * 1024;
 /** What the sidebar shows about a run beyond its status, kept until its files change. */
 type Extras = Pick<RunListItem, 'endedAt' | 'phaseCounts' | 'crew' | 'toolCalls' | 'tokens' | 'agentMs' | 'model' | 'error' | 'limit' | 'retries'>;
 
-/** What a built view was made from, and the revision it was built at, so an unchanged view is never rebuilt. */
+/** A built view and what it was made from, so it is only rebuilt when one of those moved. */
 interface ViewMark {
-  rev: number;
-  /** How far the journal had been read when the view was built. */
-  journalOffset: number;
-  stateStamp: number;
-  status: RunStatus;
   run: RunView;
+  /** Kept as the same object until its file changes. */
+  state: RunState | undefined;
+  /** The journal is one array that grows, so its length says whether it moved. */
+  journal: JournalEntry[];
+  journalLength: number;
+  /** Everything else, as text: the run's own facts, its script, and each agent's details and transcript version. */
+  key: string;
 }
 
 /** How many views are kept: one per open panel plus a little slack. */
 const MAX_VIEWS = 6;
+
+/** Shared, so a run without a journal has the same one at every look. */
+const NO_ENTRIES: JournalEntry[] = [];
 
 /** The journal file of a run's folder, when the run has one. */
 const journalFileOf = (location: RunLocation): string | undefined => (location.dir ? path.join(location.dir, 'journal.jsonl') : undefined);
@@ -57,6 +62,8 @@ export class Reader {
   /** Per journal file: the latest read, which the next one waits for. */
   private journalReads = new Map<string, Promise<JournalEntry[]>>();
   private views = new Map<string, ViewMark>();
+  /** The last revision given to any view. Counted across runs, so a view dropped and built again never repeats one. */
+  private lastRev = 0;
   /** Per session transcript: how far it has been read for launch records, and what was found. */
   private launchScans = new Map<string, { size: number; launches: Map<string, Launch> }>();
 
@@ -134,7 +141,7 @@ export class Reader {
    */
   private readJournal(location: RunLocation): Promise<JournalEntry[]> {
     const file = journalFileOf(location);
-    if (!file) return Promise.resolve([]);
+    if (!file) return Promise.resolve(NO_ENTRIES);
     const next = (): Promise<JournalEntry[]> => this.readJournalFile(file);
     const previous = this.journalReads.get(file);
     const read = previous ? previous.then(next, next) : next();
@@ -147,7 +154,7 @@ export class Reader {
     try {
       stat = await fs.stat(file);
     } catch {
-      return [];
+      return NO_ENTRIES;
     }
     const cached = this.journals.get(file);
     // A new file, or one that shrank, is read from the start.
@@ -182,10 +189,6 @@ export class Reader {
       if (fresh) this.journals.set(file, { inode: stat.ino, offset: 0, entries: [] });
     }
     return entries;
-  }
-
-  private journalOffset(file: string | undefined): number {
-    return file === undefined ? -1 : this.journals.get(file)?.offset ?? -1;
   }
 
   /**
@@ -494,8 +497,6 @@ export class Reader {
     const journal = await this.readJournal(location);
     const script = await this.scriptFor(location);
     const open = this.openRun(id);
-    const journalFile = journalFileOf(location);
-    const mark = this.views.get(id);
 
     const agentIds = new Set<string>();
     for (const entry of journal) if (entry.type === 'started' && entry.agentId) agentIds.add(entry.agentId);
@@ -520,7 +521,7 @@ export class Reader {
     const assemble = (scanning: boolean): RunView => assembleRun(item, state, journal, script, open, scanning, resumed);
     // Progress matters while a first scan is still folding transcripts in, not on a tick where nothing moved.
     let lastEmit = Date.now();
-    if (!mark) onProgress?.(assemble(true));
+    if (!this.views.has(id)) onProgress?.(assemble(true));
     let pulled = false;
     for (const follower of open.followers.values()) {
       if (await follower.pull()) pulled = true;
@@ -530,18 +531,19 @@ export class Reader {
       }
     }
 
-    const stateStamp = location.stateFile ? await mtime(location.stateFile) : 0;
-    const journalOffset = this.journalOffset(journalFile);
-    const moved = !mark || pulled || mark.journalOffset !== journalOffset || mark.stateStamp !== stateStamp || mark.status !== item.status;
-    if (!moved && mark) return mark.run;
+    // What pull() returned does not say whether the view moved: a trace request may have read the new lines first.
+    // From here on nothing waits, so an overlapping request cannot change what is compared or build the same revision.
+    const versions = [...open.followers].map(([agentId, follower]) => [agentId, follower.version]);
+    const key = JSON.stringify([item, script, [...open.metas], versions, resumed]);
+    const mark = this.views.get(id);
+    if (mark && mark.state === state && mark.journal === journal && mark.journalLength === journal.length && mark.key === key) return mark.run;
 
-    const rev = (mark?.rev ?? 0) + 1;
     const run = assemble(false);
-    run.rev = rev;
+    run.rev = ++this.lastRev;
     // Deleting before setting moves the entry to the back, so when the cap bites, the run
     // rebuilt least recently leaves first rather than the one added longest ago.
     this.views.delete(id);
-    this.views.set(id, { rev, journalOffset, stateStamp, status: item.status, run });
+    this.views.set(id, { run, state, journal, journalLength: journal.length, key });
     if (this.views.size > MAX_VIEWS) {
       const oldest = [...this.views.keys()].find((key) => key !== id);
       if (oldest) this.views.delete(oldest);

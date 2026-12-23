@@ -1,4 +1,5 @@
 /** Folds a run's state, journal and agent transcripts into the view the run panel shows. */
+import { agentTime } from '../shared/agentTime';
 import type { AgentSummary, CallRef, FailureGroup, FileHeat, Insights, PhaseView, RunListItem, RunView, Tally } from '../shared/types';
 import { agentStatus, outcomeLine, RESUME_GRACE_MS, verdictOf } from './outcome';
 import type { JournalEntry, OpenRun, ProgressEntry, RunState } from './records';
@@ -174,14 +175,7 @@ export function insightsOf(agents: AgentSummary[], open: OpenRun, now = Date.now
   const slowest: CallRef[] = [];
   const failures = new Map<string, FailureGroup>();
   const files = new Map<string, FileHeat>();
-  const edges: [number, number][] = [];
-  let agentMs = 0;
-  let retriedMs = 0;
   for (const agent of agents) {
-    const span = agent.startedAt ? (agent.endedAt ?? (agent.status === 'running' ? now : agent.startedAt)) - agent.startedAt : 0;
-    agentMs += span;
-    if (agent.replacedBy) retriedMs += span;
-    if (agent.startedAt && span > 0) edges.push([agent.startedAt, 1], [agent.startedAt + span, -1]);
     for (const step of open.followers.get(agent.id)?.allSteps ?? []) {
       const ref = (): CallRef => ({ agentId: agent.id, agent: agent.label, stepId: step.id, label: step.title, kind: step.kind, at: step.at, ms: step.ms ?? 0 });
       if (step.ms) toolMs[step.kind] = (toolMs[step.kind] ?? 0) + step.ms;
@@ -207,25 +201,10 @@ export function insightsOf(agents: AgentSummary[], open: OpenRun, now = Date.now
       }
     }
   }
-  // Sweep the start and end of every agent to find busy wall time and the most agents at once.
-  edges.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  let active = 0;
-  let activeMs = 0;
-  let peakParallel = 0;
-  let since = 0;
-  for (const [at, delta] of edges) {
-    if (active > 0) activeMs += at - since;
-    active += delta;
-    peakParallel = Math.max(peakParallel, active);
-    since = at;
-  }
   return {
     toolMs,
-    agentMs,
-    activeMs,
-    peakParallel,
+    ...agentTime(agents, now),
     retriedAgents: agents.filter((a) => a.replacedBy).length,
-    retriedMs,
     slowest,
     failures: [...failures.values()].sort((a, b) => b.count - a.count).slice(0, TOP_FAILURES),
     files: [...files.values()].sort((a, b) => b.edits - a.edits).slice(0, TOP_FILES),

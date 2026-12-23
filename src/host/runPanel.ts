@@ -29,6 +29,8 @@ export class RunPanel implements vscode.Disposable {
   private shownTrace: { runId: string; agentId: string; version: number } | undefined;
   private tick: NodeJS.Timeout | undefined;
   private busy = false;
+  /** A refresh was asked for while one was running, so another follows it. */
+  private again = false;
   /** The run whose view last reached the panel. */
   shownRun: string | undefined;
 
@@ -60,7 +62,7 @@ export class RunPanel implements vscode.Disposable {
       this.host.changed();
       if (changed || agentId) {
         this.forgetShown();
-        await this.pushView(true);
+        await this.pushView();
       }
       return;
     }
@@ -102,18 +104,26 @@ export class RunPanel implements vscode.Disposable {
   }
 
   private post(message: ToWebview): void {
+    // An empty page holds no run or trace, so the next ones are sent whatever was sent before.
+    if (message.type === 'empty') this.forgetShown();
     void this.panel?.webview.postMessage(message);
   }
 
-  private async pushView(force = false): Promise<void> {
-    if (!this.panel || !this.currentRun || this.busy) return;
+  private async pushView(): Promise<void> {
+    if (!this.panel || !this.currentRun) return;
+    if (this.busy) {
+      this.again = true;
+      return;
+    }
     this.busy = true;
+    this.again = false;
     const runId = this.currentRun;
     try {
       const send = (run: RunView): void => {
         if (runId !== this.currentRun) return;
-        if (!force && run.rev !== undefined && this.shownView?.runId === runId && this.shownView.rev === run.rev) return;
-        if (run.rev !== undefined) this.shownView = { runId, rev: run.rev };
+        if (run.rev !== undefined && this.shownView?.runId === runId && this.shownView.rev === run.rev) return;
+        // A partial view has no revision; once one is on the page, the full view must follow even if it was sent before.
+        this.shownView = run.rev === undefined ? undefined : { runId, rev: run.rev };
         this.shownRun = runId;
         this.post({ type: 'run', run });
       };
@@ -133,8 +143,8 @@ export class RunPanel implements vscode.Disposable {
     } finally {
       this.busy = false;
     }
-    // Another run was selected while this one loaded.
-    if (this.currentRun && this.currentRun !== runId) void this.pushView();
+    // Another run was selected, or a new page got ready, while this one loaded.
+    if (this.again || (this.currentRun && this.currentRun !== runId)) void this.pushView();
   }
 
   private async pushTrace(runId: string, agentId: string): Promise<void> {
@@ -161,6 +171,8 @@ export class RunPanel implements vscode.Disposable {
           this.currentRun = this.host.runs()[0]?.id;
         }
         this.host.changed();
+        // VS Code destroys a hidden page and loads it anew when shown, so a page that says ready holds nothing yet.
+        this.forgetShown();
         if (this.currentRun) await this.pushView();
         else this.post({ type: 'empty', message: NO_RUNS });
         return;

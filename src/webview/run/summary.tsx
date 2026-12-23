@@ -1,4 +1,5 @@
 /** The run summary shown when no agent is selected: headline, stats and where time and trouble went. */
+import { agentTime } from '../../shared/agentTime';
 import { splitPath } from '../../shared/paths';
 import { sentenceFromTally } from '../../core/tools';
 import { type AgentSummary, type CallRef, KINDS, type PhaseView, type RunView } from '../../shared/types';
@@ -86,7 +87,8 @@ export function RunPanel({ run, now, onCall, openFile }: {
 }) {
   const sentence = sentenceFromTally(run.tally);
   const hasResult = run.result !== undefined && run.result !== null;
-  const ins = run.insights;
+  // An unchanged view is not sent again, so the time of agents still working is counted here, up to now.
+  const ins = { ...run.insights, ...agentTime(run.phases.flatMap((p) => p.agents), now) };
   const wall = runEnd(run, now) - run.startedAt;
   const idle = Math.max(0, wall - ins.activeMs);
   const agents = run.phases.flatMap(counted);

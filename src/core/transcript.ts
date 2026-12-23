@@ -370,7 +370,8 @@ export class TranscriptFollower {
       cwd: this.cwd,
       items,
       result,
-      version: this.version,
+      // The result comes from the journal, after the transcript's last line, so its arrival counts as a change too.
+      version: this.version + (result === undefined ? 0 : 1),
       thinkingMs: this.thinkingMs,
       contextTokens: this.contextTokens,
     };
