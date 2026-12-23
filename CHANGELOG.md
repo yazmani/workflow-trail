@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0
 
 - Subagents your sessions start outside a workflow now show up too, grouped by the message that started them.
   Working ones get a live card, finished ones have their own section in the sidebar, and each opens on the same
